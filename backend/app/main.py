@@ -85,7 +85,7 @@ def seed_demo_data():
                 extracted_text="Labels: Right Atrium, Left Atrium, Right Ventricle, Left Ventricle, Aorta, Pulmonary Artery",
                 generated_explanation=exp_text,
                 audio_script="The image shows the human heart. It contains four chambers. The upper chambers are called the atria, while the lower chambers are called the ventricles. The right side pumps blood to the lungs, and the left side pumps oxygen-rich blood to the body.",
-                confidence_information="High confidence (98% - Sample Lesson)",
+                confidence_information="Demo sample lesson. Upload a new image after configuring Gemini for live visual analysis.",
                 processing_time_ms=720
             )
             db.add(exp)

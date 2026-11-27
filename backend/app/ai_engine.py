@@ -2,11 +2,33 @@ import os
 import re
 import base64
 import time
+import logging
 import httpx
+from pathlib import Path
+from dotenv import load_dotenv
 from pypdf import PdfReader
 import docx
 
+load_dotenv(Path(__file__).resolve().parents[1] / ".env")
+load_dotenv(Path(__file__).resolve().parents[2] / ".env")
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
+logger = logging.getLogger(__name__)
+GEMINI_MODELS = ("gemini-3.8-flash", "gemini-3.5-flash-lite")
+
+async def translate_learning_text(text: str, language: str) -> str:
+    language_names = {
+        "pidgin": "natural Nigerian Pidgin English",
+        "hausa": "Hausa",
+        "yoruba": "Yoruba",
+        "igbo": "Igbo",
+    }
+    prompt = (
+        f"Translate the following educational lesson into {language_names[language]}. "
+        "Keep all meaning, facts, names, numbers, and step order accurate. Use clear language suitable for listening. "
+        "Do not summarize, add an introduction, or include the English original. Return only the translated text.\n\n"
+        f"TEXT:\n{text}"
+    )
+    return (await call_gemini_multimodal(prompt)).strip()
 
 def extract_text_from_document(file_path: str, file_type: str) -> str:
     ext = file_type.lower()
@@ -27,8 +49,8 @@ def extract_text_from_document(file_path: str, file_type: str) -> str:
 
 async def call_gemini_multimodal(prompt: str, image_bytes: bytes = None, mime_type: str = "image/png") -> str:
     if not GEMINI_API_KEY:
+        logger.warning("Gemini request skipped: GEMINI_API_KEY is not configured.")
         return ""
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={GEMINI_API_KEY}"
     parts = [{"text": prompt}]
     if image_bytes:
         parts.append({
@@ -41,14 +63,17 @@ async def call_gemini_multimodal(prompt: str, image_bytes: bytes = None, mime_ty
         "contents": [{"parts": parts}],
         "generationConfig": {"temperature": 0.3, "maxOutputTokens": 1200}
     }
-    try:
-        async with httpx.AsyncClient(timeout=30.0) as client:
-            resp = await client.post(url, json=payload)
-            if resp.status_code == 200:
-                data = resp.json()
-                return data["candidates"][0]["content"]["parts"][0]["text"]
-    except Exception:
-        pass
+    async with httpx.AsyncClient(timeout=45.0) as client:
+        for model in GEMINI_MODELS:
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+            try:
+                resp = await client.post(url, json=payload, headers={"x-goog-api-key": GEMINI_API_KEY})
+                if resp.status_code == 200:
+                    data = resp.json()
+                    return data["candidates"][0]["content"]["parts"][0]["text"]
+                logger.warning("Gemini model %s returned HTTP %s; trying the next model.", model, resp.status_code)
+            except Exception as exc:
+                logger.warning("Gemini model %s request failed (%s); trying the next model.", model, type(exc).__name__)
     return ""
 
 async def analyze_educational_image(filename: str, file_bytes: bytes, mime_type: str, user_note: str = "") -> dict:
@@ -76,58 +101,12 @@ async def analyze_educational_image(filename: str, file_bytes: bytes, mime_type:
             "processing_time_ms": elapsed
         }
 
-    # Intelligent Offline / Hackathon Demo Fallback based on filename & context
-    lower_name = (filename + " " + user_note).lower()
-    if "heart" in lower_name or "biology" in lower_name or "circulatory" in lower_name:
-        explanation = (
-            "## Overview\n"
-            "The image shows a labelled anatomical diagram of the **human heart** and its blood flow pathways.\n\n"
-            "## Spatial Layout & Key Structures\n"
-            "- **Upper Chambers (Atria):** Located at the top left and top right of the heart. The **Right Atrium** receives deoxygenated blood from the body via the Vena Cava, while the **Left Atrium** receives oxygen-rich blood from the lungs via the Pulmonary Veins.\n"
-            "- **Lower Chambers (Ventricles):** Located directly below the atria with thicker muscular walls. The **Right Ventricle** pumps blood to the lungs through the Pulmonary Artery. The **Left Ventricle** pumps oxygenated blood to the entire body through the **Aorta** (the large arch at the top).\n"
-            "- **Valves:** One-way flaps between the atria and ventricles prevent blood from flowing backward.\n\n"
-            "## Key Takeaway\n"
-            "The right side of the heart handles oxygen-poor blood going to the lungs, while the left side pumps oxygen-rich blood out to the body."
-        )
-        confidence = "High confidence (97% - Anatomical Diagram Model)"
-    elif "circuit" in lower_name or "physics" in lower_name or "ohm" in lower_name:
-        explanation = (
-            "## Overview\n"
-            "The diagram illustrates a **basic series electrical circuit** with a power source, switch, and resistive load.\n\n"
-            "## Spatial Layout & Components\n"
-            "- **Left Side (Power Source):** A DC battery symbol shown with a longer line (positive terminal) on top and a shorter thicker line (negative terminal) below.\n"
-            "- **Top Wire:** Connects the positive terminal through a closed switch to an ammeter measuring electric current in amperes.\n"
-            "- **Right Side (Load):** A zig-zag resistor symbol representing electrical resistance measured in ohms.\n"
-            "- **Bottom Wire:** Completes the closed loop back to the negative terminal of the battery.\n\n"
-            "## Key Takeaway\n"
-            "Because the switch is closed, current flows continuously around the single loop following Ohm's Law: Voltage equals Current multiplied by Resistance (V = I × R)."
-        )
-        confidence = "High confidence (95% - Physics Schematic Engine)"
-    elif "chart" in lower_name or "graph" in lower_name or "bar" in lower_name or "economy" in lower_name:
-        explanation = (
-            "## Overview\n"
-            "The visual is a **comparative bar chart** showing quantitative trends across categories over time.\n\n"
-            "## Spatial Layout & Axes\n"
-            "- **Horizontal Axis (X-axis):** Displays sequential time periods from left to right.\n"
-            "- **Vertical Axis (Y-axis):** Measures percentage growth starting from zero at the bottom baseline.\n"
-            "- **Data Trend:** Bar heights increase steadily from left to right, indicating consistent upward growth across the measured intervals.\n\n"
-            "## Key Takeaway\n"
-            "Each consecutive period outperforms the previous baseline, demonstrating a positive upward trajectory."
-        )
-        confidence = "Moderate-High confidence (91% - Chart Structure Parser)"
-    else:
-        explanation = (
-            f"## Overview\n"
-            f"EduEcho AI has analysed **{filename}** and structured its visual contents for accessible study.\n\n"
-            "## Visual Breakdown\n"
-            "- **Primary Focus:** Central educational diagram with distinct labelled regions and directional connectors.\n"
-            "- **Structural Hierarchy:** Title and primary headings appear at the top, supporting annotations radiate outward around the central illustration, and summary notes sit along the bottom.\n"
-            "- **Accessibility Note:** Connect your `GEMINI_API_KEY` in `backend/.env` for live pixel-level vision recognition on any custom photograph or whiteboard image.\n\n"
-            "## Key Takeaway\n"
-            "Use the **Ask EduEcho** panel below to ask specific follow-up questions or request a simpler summary."
-        )
-        confidence = "Demo Mode (Configure GEMINI_API_KEY for live custom image vision)"
-
+    explanation = (
+        "## Image analysis unavailable\n"
+        "EduEcho AI could not analyze the image contents, so it has not generated a visual description.\n\n"
+        "Add a valid GEMINI_API_KEY to `backend/.env`, restart the backend, and upload this image again."
+    )
+    confidence = "Demo Mode: live Gemini image analysis did not run. Configure GEMINI_API_KEY in backend/.env and restart the backend, then upload the image again."
     clean_audio = re.sub(r'[#*`>-]', '', explanation)
     elapsed = int((time.time() - start) * 1000) + 320
     return {

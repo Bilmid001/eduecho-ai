@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect } from "react";
 import { Play, Pause, RotateCcw, Square, Volume2 } from "lucide-react";
 import { useAccessibility } from "../context/AccessibilityContext";
 
@@ -8,7 +8,11 @@ interface AudioPlayerProps {
 }
 
 export const AudioPlayerBar: React.FC<AudioPlayerProps> = ({ title, script }) => {
-  const { speak, pauseSpeech, resumeSpeech, stopSpeech, isSpeaking, isPaused, speechSpeed, updateSettings } = useAccessibility();
+  const { speak, prepareSpeech, pauseSpeech, resumeSpeech, stopSpeech, isSpeaking, isPaused, speechSpeed, updateSettings } = useAccessibility();
+
+  useEffect(() => {
+    prepareSpeech(script);
+  }, [prepareSpeech, script]);
 
   return (
     <section

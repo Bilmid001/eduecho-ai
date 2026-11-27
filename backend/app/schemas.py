@@ -60,6 +60,10 @@ class QuestionRequest(BaseModel):
     material_id: Optional[int] = None
     question: str = Field(..., min_length=2)
 
+class TextTranslationRequest(BaseModel):
+    text: str = Field(..., min_length=1, max_length=12000)
+    language: str = Field(..., pattern="^(pidgin|hausa|yoruba|igbo)$")
+
 class MaterialRename(BaseModel):
     title: str = Field(..., min_length=1, max_length=255)
 

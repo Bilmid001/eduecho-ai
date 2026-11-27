@@ -1,5 +1,6 @@
 import os
 import uuid
+import mimetypes
 from typing import List
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form
 from sqlalchemy.orm import Session
@@ -185,6 +186,37 @@ def get_material(material_id: int, current_user: User = Depends(get_current_user
     if not mat:
         raise HTTPException(status_code=404, detail="Learning material not found.")
     return mat
+
+@router.post("/api/materials/{material_id}/reanalyze-image", response_model=MaterialOut)
+async def reanalyze_saved_image(material_id: int, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    material = db.query(LearningMaterial).filter(
+        LearningMaterial.id == material_id,
+        LearningMaterial.user_id == current_user.id
+    ).first()
+    if not material or not material.explanation:
+        raise HTTPException(status_code=404, detail="Saved image explanation not found.")
+    if material.file_type.lower() not in ALLOWED_IMAGE_EXTS or not material.file_location:
+        raise HTTPException(status_code=400, detail="Only saved image lessons can be analyzed again.")
+
+    filename = os.path.basename(material.file_location)
+    image_path = os.path.join(UPLOAD_DIR, filename)
+    if not os.path.isfile(image_path):
+        raise HTTPException(status_code=404, detail="The saved image file is no longer available. Upload it again.")
+    with open(image_path, "rb") as image_file:
+        image_bytes = image_file.read()
+    ai_result = await analyze_educational_image(
+        filename=material.title,
+        file_bytes=image_bytes,
+        mime_type=mimetypes.guess_type(filename)[0] or "image/jpeg",
+    )
+    material.explanation.extracted_text = ai_result["extracted_text"]
+    material.explanation.generated_explanation = ai_result["generated_explanation"]
+    material.explanation.audio_script = ai_result["audio_script"]
+    material.explanation.confidence_information = ai_result["confidence_information"]
+    material.explanation.processing_time_ms = ai_result["processing_time_ms"]
+    db.commit()
+    db.refresh(material)
+    return material
 
 @router.patch("/api/materials/{material_id}", response_model=MaterialOut)
 def rename_material(

@@ -2,11 +2,18 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from ..database import get_db
 from ..models import User, LearningMaterial, Question, UserFeedback, UserPreference
-from ..schemas import QuestionRequest, FeedbackCreate, PreferenceUpdate, PreferenceOut
+from ..schemas import QuestionRequest, FeedbackCreate, PreferenceUpdate, PreferenceOut, TextTranslationRequest
 from ..auth import get_current_user
-from ..ai_engine import answer_followup_question
+from ..ai_engine import answer_followup_question, translate_learning_text
 
 router = APIRouter(tags=["Interaction, Audio & Settings"])
+
+@router.post("/api/ai/translate-text")
+async def translate_text(payload: TextTranslationRequest, current_user: User = Depends(get_current_user)):
+    translated = await translate_learning_text(payload.text, payload.language)
+    if not translated:
+        raise HTTPException(status_code=503, detail="Lesson translation is unavailable. Check the AI service configuration and try again.")
+    return {"translated_text": translated, "language": payload.language}
 
 @router.post("/api/ai/ask-question")
 async def ask_eduecho(

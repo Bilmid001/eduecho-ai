@@ -21,16 +21,39 @@ type TabKey =
   | "profile"
   | "help";
 
+const ExplanationText: React.FC<{ text: string }> = ({ text }) => {
+  const source = text.replace(/\\+(\r?\n)/g, "$1").replace(/\\n/g, "\n").replace(/\\([#*`_>+-])/g, "$1");
+  const inline = (line: string) => line.split(/(\*\*[^*]+\*\*|`[^`]+`|\*[^*]+\*)/g).map((part, index) => {
+    if (part.startsWith("**") && part.endsWith("**")) return <strong key={index}>{part.slice(2, -2)}</strong>;
+    if (part.startsWith("`") && part.endsWith("`")) return <code key={index} className="rounded bg-slate-100 px-1 py-0.5">{part.slice(1, -1)}</code>;
+    if (part.startsWith("*") && part.endsWith("*")) return <em key={index}>{part.slice(1, -1)}</em>;
+    return part;
+  });
+
+  return <div className="space-y-3 leading-relaxed text-slate-800 hc-muted">{source.split(/\r?\n/).map((rawLine, index) => {
+    const line = rawLine.trim();
+    if (!line) return null;
+    const heading = line.match(/^(#{1,6})\s+(.+)$/);
+    if (heading) return <h3 key={index} className="pt-2 text-lg font-bold text-navy-900">{inline(heading[2])}</h3>;
+    const bullet = line.match(/^[-*]\s+(.+)$/);
+    if (bullet) return <div key={index} className="flex gap-3 pl-2"><span aria-hidden="true">&bull;</span><span>{inline(bullet[1])}</span></div>;
+    const numbered = line.match(/^\d+[.)]\s+(.+)$/);
+    if (numbered) return <p key={index} className="pl-3">{inline(line)}</p>;
+    return <p key={index}>{inline(line)}</p>;
+  })}</div>;
+};
+
 export const StudentWorkspace: React.FC = () => {
   const { user } = useAuth();
   const {
-    speak, announce, speechSpeed, textSize, highContrast, updateSettings
+    speak, announce, speechSpeed, textSize, highContrast, updateSettings, language, setLanguage
   } = useAccessibility();
 
   const [activeTab, setActiveTab] = useState<TabKey>("dashboard");
   const [materials, setMaterials] = useState<any[]>([]);
   const [selectedMaterial, setSelectedMaterial] = useState<any | null>(null);
   const [loadingMaterials, setLoadingMaterials] = useState(true);
+  const [reanalyzing, setReanalyzing] = useState(false);
 
   // Upload / Processing states
   const [file, setFile] = useState<File | null>(null);
@@ -67,6 +90,26 @@ export const StudentWorkspace: React.FC = () => {
       // handled gracefully
     } finally {
       setLoadingMaterials(false);
+    }
+  };
+
+  const reanalyzeSavedImage = async () => {
+    if (!selectedMaterial) return;
+    setReanalyzing(true);
+    announce("Retrying image analysis. Please wait.");
+    try {
+      const updated = await apiFetch(`/api/materials/${selectedMaterial.id}/reanalyze-image`, { method: "POST" });
+      setSelectedMaterial(updated);
+      setMaterials((current) => current.map((item) => item.id === updated.id ? updated : item));
+      if (updated.explanation?.confidence_information?.startsWith("Demo Mode")) {
+        announce("Image analysis is still unavailable. Check the backend terminal for the Gemini error.");
+      } else {
+        announce("Image analysis completed and this saved lesson has been updated.");
+      }
+    } catch (error: any) {
+      announce(error.message || "Could not retry image analysis.");
+    } finally {
+      setReanalyzing(false);
     }
   };
 
@@ -206,6 +249,18 @@ export const StudentWorkspace: React.FC = () => {
     announce("Lesson deleted.");
   };
 
+  const handleDeleteAllMaterials = async () => {
+    if (!materials.length || !window.confirm("Delete all recent learning activities and saved lessons? This cannot be undone.")) return;
+    try {
+      await Promise.all(materials.map((material) => apiFetch(`/api/materials/${material.id}`, { method: "DELETE" })));
+      setMaterials([]);
+      setSelectedMaterial(null);
+      announce("All learning activities deleted.");
+    } catch (error: any) {
+      announce(error.message || "Some activities could not be deleted.");
+    }
+  };
+
   const handleRenameMaterial = async (mat: any) => {
     const newTitle = window.prompt("Enter new lesson title:", mat.title);
     if (!newTitle || !newTitle.trim()) return;
@@ -245,6 +300,13 @@ export const StudentWorkspace: React.FC = () => {
     { key: "profile", label: "Profile", icon: UserIcon },
     { key: "help", label: "Help & Support", icon: HelpCircle },
   ];
+  const languageLabels: Record<string, Record<string, string>> = {
+    pidgin: { Dashboard: "Dashboard", "Explain My Image": "Explain My Image", "Document Reader": "Read Document", "Equation Explainer": "Explain Equation", "Ask EduEcho": "Ask EduEcho", "Audio Lessons": "Audio Lessons", "My Learning Library": "My Learning Library", "Accessibility Settings": "Accessibility Settings", Profile: "Profile", "Help & Support": "Help & Support", "Quick Learning Actions": "Wetin You Fit Do Sharp-Sharp", "Recent Learning Activities": "Wetin You Don Learn Recently" },
+    hausa: { Dashboard: "Allon aiki", "Explain My Image": "Bayyana Hotona", "Document Reader": "Mai karanta takardu", "Equation Explainer": "Bayyana lissafi", "Ask EduEcho": "Tambayi EduEcho", "Audio Lessons": "Darussan sauti", "My Learning Library": "Laburaren karatu na", "Accessibility Settings": "Saitunan sauƙin amfani", Profile: "Bayani na", "Help & Support": "Taimako", "Quick Learning Actions": "Ayyukan koyo cikin sauri", "Recent Learning Activities": "Ayyukan koyo na baya-bayan nan" },
+    yoruba: { Dashboard: "Ojú ìṣàkóso", "Explain My Image": "Ṣàlàyé Àwòrán Mi", "Document Reader": "Olùkà ìwé", "Equation Explainer": "Ṣàlàyé Ìṣirò", "Ask EduEcho": "Béèrè lọ́wọ́ EduEcho", "Audio Lessons": "Ẹ̀kọ́ ohùn", "My Learning Library": "Ibi ìkàwé mi", "Accessibility Settings": "Ètò ìrànlọ́wọ́", Profile: "Àkọọ́lẹ̀ mi", "Help & Support": "Ìrànlọ́wọ́", "Quick Learning Actions": "Àwọn ìgbésẹ̀ kíákíá fún ẹ̀kọ́", "Recent Learning Activities": "Àwọn ẹ̀kọ́ tí o ṣẹ̀ṣẹ̀ ṣe" },
+    igbo: { Dashboard: "Ogwe njikwa", "Explain My Image": "Kọwaa Foto M", "Document Reader": "Onye na-agụ akwụkwọ", "Equation Explainer": "Kọwaa Mgbakọ", "Ask EduEcho": "Jụọ EduEcho", "Audio Lessons": "Ihe ọmụmụ olu", "My Learning Library": "Ọbá akwụkwọ m", "Accessibility Settings": "Ntọala nnweta", Profile: "Profaịlụ m", "Help & Support": "Enyemaka", "Quick Learning Actions": "Omume mmụta ngwa ngwa", "Recent Learning Activities": "Ihe omume mmụta kacha ọhụrụ" },
+  };
+  const label = (english: string) => languageLabels[language]?.[english] || english;
 
   return (
     <div className="max-w-7xl mx-auto px-4 py-8 grid grid-cols-1 lg:grid-cols-12 gap-8">
@@ -266,7 +328,7 @@ export const StudentWorkspace: React.FC = () => {
                 }`}
               >
                 <item.icon className="w-5 h-5 shrink-0" aria-hidden="true" />
-                <span>{item.label}</span>
+                <span>{label(item.label)}</span>
               </button>
             );
           })}
@@ -278,10 +340,10 @@ export const StudentWorkspace: React.FC = () => {
         {/* Welcome Banner */}
         <section className="hc-card bg-gradient-to-r from-navy-900 to-brandPurple text-white rounded-2xl p-6 sm:p-8 shadow-sm">
           <p className="text-xs uppercase tracking-wider text-softCyan font-bold mb-1">
-            Student Learning Workspace • {user?.institution || "EduEcho AI"}
+            {language === "pidgin" ? "Student Learning Workspace" : label("Dashboard")} • {user?.institution || "EduEcho AI"}
           </p>
           <h1 className="text-2xl sm:text-3xl font-bold">
-            Welcome to EduEcho AI, {user?.full_name?.split(" ")[0] || "Student"}. What would you like to learn today?
+            {language === "pidgin" ? `How far, ${user?.full_name?.split(" ")[0] || "Student"}? Wetin you wan learn today?` : `Welcome to EduEcho AI, ${user?.full_name?.split(" ")[0] || "Student"}. What would you like to learn today?`}
           </h1>
         </section>
 
@@ -289,7 +351,7 @@ export const StudentWorkspace: React.FC = () => {
         {activeTab === "dashboard" && (
           <div className="space-y-8">
             <section aria-label="Quick Actions">
-              <h2 className="text-xl font-bold text-navy-900 mb-4">Quick Learning Actions</h2>
+              <h2 className="text-xl font-bold text-navy-900 mb-4">{label("Quick Learning Actions")}</h2>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                 {[
                   { label: "Explain an Image", desc: "Upload a diagram or whiteboard photo", tab: "explain-image" as TabKey, icon: ImageIcon },
@@ -315,7 +377,10 @@ export const StudentWorkspace: React.FC = () => {
 
             {/* Recent Learning Activities */}
             <section aria-label="Recent Learning Activities">
-              <h2 className="text-xl font-bold text-navy-900 mb-4">Recent Learning Activities</h2>
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                <h2 className="text-xl font-bold text-navy-900">{label("Recent Learning Activities")}</h2>
+                {materials.length > 0 && <button type="button" onClick={handleDeleteAllMaterials} className="rounded-lg border border-red-300 px-3 py-2 text-sm font-bold text-red-800 hover:bg-red-50">Delete all activities</button>}
+              </div>
               {loadingMaterials ? (
                 <p>Loading your lessons...</p>
               ) : materials.length === 0 ? (
@@ -347,7 +412,7 @@ export const StudentWorkspace: React.FC = () => {
                         >
                           Open Explanation
                         </button>
-                        {mat.explanation && (
+                        {mat.explanation && !mat.explanation.confidence_information?.startsWith("Demo Mode") && (
                           <button
                             type="button"
                             onClick={() => speak(mat.explanation.audio_script)}
@@ -357,6 +422,7 @@ export const StudentWorkspace: React.FC = () => {
                             Play Audio
                           </button>
                         )}
+                        <button type="button" onClick={() => handleDeleteMaterial(mat.id)} aria-label={`Delete ${mat.title}`} className="inline-flex items-center gap-2 rounded-xl border border-red-300 px-4 py-2 text-sm font-bold text-red-800 hover:bg-red-50"><Trash2 className="h-4 w-4" aria-hidden="true" /> Delete</button>
                       </div>
                     </div>
                   ))}
@@ -532,12 +598,13 @@ export const StudentWorkspace: React.FC = () => {
         {/* ACTIVE LESSON RESULTS & EXPLANATION VIEW */}
         {selectedMaterial && selectedMaterial.explanation && ["dashboard", "explain-image", "document-reader", "equation-explainer", "audio-lessons"].includes(activeTab) && (
           <section aria-label="AI Explanation Results" className="space-y-6">
-            <AudioPlayerBar
+            {!selectedMaterial.explanation.confidence_information?.startsWith("Demo Mode") && <AudioPlayerBar
               title={selectedMaterial.title}
               script={selectedMaterial.explanation.audio_script}
-            />
+            />}
 
             <article className="hc-card bg-white p-6 sm:p-8 rounded-2xl border border-slate-200 space-y-5 shadow-sm">
+              {selectedMaterial.explanation.confidence_information?.startsWith("Demo Mode") && <div role="alert" className="rounded-xl border border-amber-400 bg-amber-50 p-4 text-amber-950"><p className="font-semibold">No image analysis has been saved for this lesson. Check that Gemini is configured and the backend is running, then retry the saved image.</p><button type="button" onClick={reanalyzeSavedImage} disabled={reanalyzing} className="mt-3 rounded-lg bg-amber-900 px-4 py-2 font-bold text-white disabled:opacity-60">{reanalyzing ? "Retrying analysis…" : "Retry image analysis"}</button></div>}
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-4">
                 <div>
                   <span className="text-xs font-bold uppercase text-brandPurple">
@@ -590,9 +657,9 @@ export const StudentWorkspace: React.FC = () => {
                 </form>
               )}
 
-              <div className="space-y-3 leading-relaxed whitespace-pre-line text-slate-800 hc-muted">
-                {selectedMaterial.explanation.generated_explanation}
-              </div>
+              {selectedMaterial.explanation.confidence_information?.startsWith("Demo Mode")
+                ? <p className="text-slate-700 hc-muted">There is no image description yet. Retry image analysis above.</p>
+                : <ExplanationText text={selectedMaterial.explanation.generated_explanation} />}
             </article>
           </section>
         )}
@@ -701,7 +768,7 @@ export const StudentWorkspace: React.FC = () => {
                     >
                       Open Lesson
                     </button>
-                    {mat.explanation && (
+                    {mat.explanation && !mat.explanation.confidence_information?.startsWith("Demo Mode") && (
                       <button
                         type="button"
                         onClick={() => speak(mat.explanation.audio_script)}
@@ -793,8 +860,9 @@ export const StudentWorkspace: React.FC = () => {
 
         {/* PROFILE */}
         {activeTab === "profile" && (
-          <section className="hc-card bg-white p-6 sm:p-8 rounded-2xl border border-slate-200 space-y-4">
-            <h2 className="text-2xl font-bold text-navy-900">Student Profile</h2>
+          <section className="hc-card bg-white p-6 sm:p-8 rounded-2xl border border-slate-200 space-y-6">
+            <div><p className="text-sm font-bold uppercase tracking-wide text-brandPurple">Your account</p><h2 className="text-2xl font-bold text-navy-900">Student Profile & Settings</h2><p className="mt-1 text-slate-600">Manage your learning preferences and accessibility.</p></div>
+            <div className="flex items-center gap-4 rounded-2xl bg-navy-900 p-5 text-white"><div className="flex h-14 w-14 items-center justify-center rounded-full bg-softCyan text-xl font-bold text-navy-900" aria-hidden="true">{user?.full_name?.slice(0,1).toUpperCase()}</div><div><p className="text-lg font-bold">{user?.full_name}</p><p className="text-sm text-slate-200">{user?.email}</p></div></div>
             <dl className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
               <div className="p-4 rounded-xl bg-slate-50 border border-slate-200">
                 <dt className="font-bold text-slate-500">Full Name</dt>
@@ -813,6 +881,10 @@ export const StudentWorkspace: React.FC = () => {
                 <dd className="text-base font-bold text-navy-900 mt-1">{user?.institution || "Not specified"}</dd>
               </div>
             </dl>
+            <div className="grid gap-5 rounded-2xl border border-slate-200 p-5 sm:grid-cols-2">
+              <div><label htmlFor="profile-language" className="mb-2 block font-bold text-navy-900">App language</label><select id="profile-language" value={language} onChange={(e) => { setLanguage(e.target.value); announce(`Language set to ${e.target.selectedOptions[0].text}`); }} className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3"><option value="pidgin">Nigerian Pidgin English</option><option value="hausa">Hausa</option><option value="yoruba">Yoruba</option><option value="igbo">Igbo</option></select><p className="mt-2 text-xs text-slate-600">Language choice is saved on this device.</p></div>
+              <div><p className="mb-2 font-bold text-navy-900">Quick accessibility</p><button type="button" onClick={() => updateSettings({ highContrast: !highContrast })} aria-pressed={highContrast} className="mr-2 rounded-xl border border-slate-300 px-4 py-3 font-semibold">{highContrast ? "High contrast on" : "Turn on high contrast"}</button><button type="button" onClick={() => updateSettings({ textSize: textSize === "xlarge" ? "medium" : "xlarge" })} className="rounded-xl border border-slate-300 px-4 py-3 font-semibold">{textSize === "xlarge" ? "Use regular text" : "Use extra large text"}</button></div>
+            </div>
           </section>
         )}
 

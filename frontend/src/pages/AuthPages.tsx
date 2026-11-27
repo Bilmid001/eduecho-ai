@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { apiFetch } from "../api";
+import { Loader2 } from "lucide-react";
 
 export const LoginPage: React.FC = () => {
   const { login } = useAuth();
@@ -26,8 +27,8 @@ export const LoginPage: React.FC = () => {
   };
 
   return (
-    <div className="max-w-md mx-auto px-4 py-14">
-      <h1 className="text-3xl font-bold text-navy-900 mb-2">Log In to EduEcho AI</h1>
+    <div className="max-w-md mx-auto px-4 py-10 sm:py-14">
+      <div className="mb-7 flex items-center gap-4"><img src="/logo.jpeg" alt="EduEcho AI logo" className="h-14 w-14 rounded-2xl object-cover"/><div><p className="text-sm font-bold uppercase tracking-wide text-brandPurple">Welcome back</p><h1 className="text-3xl font-bold text-navy-900">Sign in</h1></div></div>
       <p className="hc-muted text-sm text-slate-600 mb-6">
         Access your personal audio lessons, visual explanations, and saved library.
       </p>
@@ -80,7 +81,7 @@ export const LoginPage: React.FC = () => {
           disabled={loading}
           className="hc-btn-primary w-full py-3.5 rounded-xl bg-navy-900 text-white font-bold hover:bg-navy-800 disabled:opacity-50"
         >
-          {loading ? "Signing in..." : "Sign In"}
+          {loading ? <><Loader2 className="mr-2 inline h-5 w-5 animate-spin" aria-hidden="true"/>Signing in to EduEcho AI…</> : "Sign in to EduEcho AI"}
         </button>
 
         <div className="pt-2 border-t border-slate-200 text-xs text-slate-600 space-y-1">
@@ -140,8 +141,8 @@ export const RegisterPage: React.FC = () => {
   };
 
   return (
-    <div className="max-w-lg mx-auto px-4 py-12">
-      <h1 className="text-3xl font-bold text-navy-900 mb-2">Create Student Account</h1>
+    <div className="max-w-lg mx-auto px-4 py-10 sm:py-12">
+      <div className="mb-7 flex items-center gap-4"><img src="/logo.jpeg" alt="EduEcho AI logo" className="h-14 w-14 rounded-2xl object-cover"/><div><p className="text-sm font-bold uppercase tracking-wide text-brandPurple">Join EduEcho AI</p><h1 className="text-3xl font-bold text-navy-900">Create your account</h1></div></div>
       <p className="hc-muted text-sm text-slate-600 mb-6">
         Start turning classroom diagrams, equations, and lecture notes into spoken lessons.
       </p>
@@ -245,7 +246,7 @@ export const RegisterPage: React.FC = () => {
           disabled={loading}
           className="hc-btn-primary w-full py-3.5 rounded-xl bg-brandPurple text-white font-bold hover:bg-purple-800 disabled:opacity-50"
         >
-          {loading ? "Creating Account..." : "Create Account"}
+          {loading ? <><Loader2 className="mr-2 inline h-5 w-5 animate-spin" aria-hidden="true"/>Creating your account…</> : "Create account"}
         </button>
       </form>
     </div>

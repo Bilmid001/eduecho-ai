@@ -1,43 +1,61 @@
-# EduEcho AI
-**Tagline:** Turning Visual Lessons into Accessible Knowledge.  
-**Product Type:** AI-powered educational accessibility platform for blind and low-vision students.
+# How to Run EduEcho AI
 
-## Overview
-EduEcho AI transforms classroom diagrams, mathematical equations, charts, and lecture documents into structured, easy-to-understand explanations and spoken audio lessons. Built with WCAG 2.2 Level AA accessibility principles at its core (screen reader ARIA landmarks, full keyboard navigation, high-contrast mode, adjustable font sizes, and Web Speech API + backend TTS controls).
+## What You Need Installed First
+* **Python** (version 3.10 or newer)
+* **Node.js** (version 18 or newer)
 
-## Architecture
-- **Frontend:** React 18, TypeScript, Vite, Tailwind CSS, Lucide Icons, Web Speech API (TTS & Speech-to-Text)
-- **Backend:** Python 3.11+, FastAPI, SQLAlchemy (SQLite default / PostgreSQL ready via `DATABASE_URL`), JWT Auth, Gemini / OpenAI Multimodal Vision + Intelligent Offline Demo Fallback
-- **Admin Portal:** Separate Admin Dashboard (`/admin`) with user management, usage statistics, AI monitoring, and feedback management.
+---
 
-## Quick Start (Local Development)
+## Step-by-Step Setup (All in One Place)
 
-### Prerequisites
-- Python 3.10+
-- Node.js 18+ and npm
+### 1. Unzip the Project
+Extract `EduEcho-AI-FullStack-MVP.zip` so you have a folder named **`eduecho-ai`**.
 
-### Step 1: Start the Backend (FastAPI)
+### 2. Start the Backend (Terminal 1)
+Open a terminal inside the **`eduecho-ai`** folder and run these commands one after the other:
+
 ```bash
 cd backend
 python -m venv venv
-# Windows: venv\Scripts\activate
+
+
+On Mac / Linux:
 source venv/bin/activate
+
+On Windows:
+venv\Scripts\activate
+
+Then install packages and start the server:
 pip install -r requirements.txt
 cp .env.example .env
-# Optional: Add GEMINI_API_KEY in .env for live multimodal vision AI (works out-of-the-box with built-in educational AI engine if omitted)
 uvicorn app.main:app --reload --port 8000
-```
-The API will be live at `http://localhost:8000` (Swagger docs at `http://localhost:8000/docs`).
 
-### Step 2: Start the Frontend (React + Vite)
-Open a new terminal:
-```bash
+
+Leave this terminal open. The backend is now running at http://localhost:8000.
+
+(Optional: If you have a Google Gemini API key, open backend/.env and paste it after GEMINI_API_KEY=. If you leave it blank, the built-in demo AI still works completely.)
+
+
+3. Start the Website Frontend (Terminal 2)
+Open a second terminal inside the eduecho-ai folder and run:
+
 cd frontend
 npm install
 npm run dev
-```
-Open `http://localhost:5173` in your browser.
 
-### Demo Accounts (Pre-seeded on first run)
-- **Student Account:** `student@eduecho.ai` / `Student123!`
-- **Admin Account:** `admin@eduecho.ai` / `Admin123!`
+4. Open the App in Your Browser
+Go to: http://localhost:5173
+
+Demo Login Details (Already Created for You)
+Student Account:
+Email: student@eduecho.ai
+Password: Student123!
+
+Admin Account:
+Email: admin@eduecho.ai
+Password: Admin123!
+
+Alternative: One-Command Run (If You Have Docker)
+If Docker Desktop is installed on your computer, open one terminal inside eduecho-ai and run:
+
+docker-compose up --build

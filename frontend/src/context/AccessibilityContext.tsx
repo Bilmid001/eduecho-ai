@@ -1,11 +1,14 @@
-import React, { createContext, useContext, useState, useEffect } from "react";
+import React, { createContext, useContext, useState, useEffect, useRef } from "react";
 import { apiFetch } from "../api";
 
 interface AccessibilityState {
+  language: string;
+  setLanguage: (language: string) => void;
   speechSpeed: number;
   textSize: "small" | "medium" | "large" | "xlarge";
   highContrast: boolean;
   preferredVoice: string;
+  prepareSpeech: (text: string) => void;
   updateSettings: (partial: Partial<Omit<AccessibilityState, "updateSettings" | "speak" | "stopSpeech" | "pauseSpeech" | "resumeSpeech" | "isSpeaking" | "isPaused" | "announcement" | "announce">>) => Promise<void>;
   speak: (text: string) => void;
   stopSpeech: () => void;
@@ -31,9 +34,13 @@ export const AccessibilityProvider: React.FC<{ children: React.ReactNode }> = ({
   const [textSize, setTextSize] = useState<"small" | "medium" | "large" | "xlarge">(() => (localStorage.getItem("ee_textSize") as any) || "medium");
   const [highContrast, setHighContrast] = useState<boolean>(() => localStorage.getItem("ee_hc") === "true");
   const [preferredVoice, setPreferredVoice] = useState<string>(() => localStorage.getItem("ee_voice") || "default");
+  const [language, setLanguageState] = useState<string>(() => localStorage.getItem("ee_language") || "pidgin");
+  const setLanguage = (value: string) => { setLanguageState(value); localStorage.setItem("ee_language", value); };
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
   const [announcement, setAnnouncement] = useState("");
+  const translatedSpeech = useRef(new Map<string, string>());
+  const speechTranslationsInFlight = useRef(new Map<string, Promise<string>>());
 
   useEffect(() => {
     document.documentElement.style.setProperty("--base-font-size", FONT_MAP[textSize] || "17px");
@@ -85,30 +92,57 @@ export const AccessibilityProvider: React.FC<{ children: React.ReactNode }> = ({
     announce("Accessibility preferences updated.");
   };
 
+  const prepareSpeech = (text: string) => {
+    if (language === "english") return;
+    const cacheKey = `${language}:${text}`;
+    if (translatedSpeech.current.has(cacheKey) || speechTranslationsInFlight.current.has(cacheKey)) return;
+    const request = apiFetch("/api/ai/translate-text", {
+      method: "POST",
+      body: JSON.stringify({ text, language }),
+    }).then((result) => {
+      translatedSpeech.current.set(cacheKey, result.translated_text);
+      return result.translated_text as string;
+    }).catch((error: any) => {
+      announce(`Translation is unavailable. Audio will play in English. ${error.message || ""}`);
+      return "";
+    }).finally(() => speechTranslationsInFlight.current.delete(cacheKey));
+    speechTranslationsInFlight.current.set(cacheKey, request);
+  };
+
   const speak = (text: string) => {
     if (!("speechSynthesis" in window)) {
       announce("Text-to-speech is not supported in this browser.");
       return;
     }
+    const voiceLanguage: Record<string, string> = { pidgin: "en-NG", hausa: "ha-NG", yoruba: "yo-NG", igbo: "ig-NG" };
+    const locale = voiceLanguage[language] || "en-NG";
+    let playbackLocale = locale;
+    let spokenText = text;
+    if (language !== "english") {
+      const cacheKey = `${language}:${text}`;
+      spokenText = translatedSpeech.current.get(cacheKey) || "";
+      if (!spokenText) {
+        // Start speech during the button click so browser user-activation rules do not block audio.
+        prepareSpeech(text);
+        spokenText = text;
+        playbackLocale = "en-NG";
+        announce("Playing in English while the selected-language audio prepares. Press Play again to hear the translation.");
+      }
+    }
     window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(text);
+    const utterance = new SpeechSynthesisUtterance(spokenText);
+    utterance.lang = playbackLocale;
     utterance.rate = speechSpeed;
     const voices = window.speechSynthesis.getVoices();
-    if (preferredVoice !== "default") {
-      const match = voices.find((v) => v.name === preferredVoice);
-      if (match) utterance.voice = match;
-    }
-    utterance.onstart = () => {
-      setIsSpeaking(true);
-      setIsPaused(false);
-    };
-    utterance.onend = () => {
+    const nativeVoice = voices.find((voice) => voice.lang.toLowerCase().startsWith(locale.slice(0, 2)));
+    const savedVoice = preferredVoice !== "default" ? voices.find((voice) => voice.name === preferredVoice && voice.lang.toLowerCase().startsWith(locale.slice(0, 2))) : undefined;
+    if (savedVoice || nativeVoice) utterance.voice = savedVoice || nativeVoice || null;
+    utterance.onstart = () => { setIsSpeaking(true); setIsPaused(false); };
+    utterance.onend = () => { setIsSpeaking(false); setIsPaused(false); };
+    utterance.onerror = (event) => {
       setIsSpeaking(false);
       setIsPaused(false);
-    };
-    utterance.onerror = () => {
-      setIsSpeaking(false);
-      setIsPaused(false);
+      if (event.error !== "canceled") announce(`Audio playback failed: ${event.error || "the browser could not start speech"}. Try another browser or check its sound settings.`);
     };
     window.speechSynthesis.speak(utterance);
   };
@@ -139,9 +173,12 @@ export const AccessibilityProvider: React.FC<{ children: React.ReactNode }> = ({
     <AccessibilityContext.Provider
       value={{
         speechSpeed,
+        language,
+        setLanguage,
         textSize,
         highContrast,
         preferredVoice,
+        prepareSpeech,
         updateSettings,
         speak,
         stopSpeech,

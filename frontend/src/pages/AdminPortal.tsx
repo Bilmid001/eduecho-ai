@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Users, FileCheck, Cpu, Headphones, MessageSquareWarning, CheckCircle2 } from "lucide-react";
+import { Users, FileCheck, Cpu, Headphones, MessageSquareWarning, CheckCircle2, LayoutDashboard, ShieldCheck } from "lucide-react";
 import { apiFetch } from "../api";
 
 export const AdminPortal: React.FC = () => {
@@ -37,11 +37,19 @@ export const AdminPortal: React.FC = () => {
     loadAdminData();
   };
 
-  if (loading) return <div className="max-w-7xl mx-auto p-8">Loading Admin Portal...</div>;
+  if (loading) return <div className="min-h-[55vh] flex flex-col items-center justify-center gap-4" role="status" aria-live="polite"><img src="/logo.jpeg" alt="EduEcho AI" className="h-16 w-16 rounded-2xl object-cover"/><div className="h-8 w-8 animate-spin rounded-full border-4 border-slate-200 border-t-brandPurple" aria-hidden="true"/><p className="font-semibold">Loading admin workspace…</p></div>;
 
   return (
-    <div className="max-w-7xl mx-auto px-4 py-10 space-y-10">
-      <div className="bg-navy-900 text-white p-7 rounded-2xl">
+    <div className="mx-auto grid max-w-7xl grid-cols-1 gap-6 px-4 py-6 lg:grid-cols-[250px_1fr]">
+      <aside aria-label="Admin navigation" className="self-start rounded-2xl border border-slate-200 bg-white p-4 shadow-sm lg:sticky lg:top-24">
+        <p className="mb-3 flex items-center gap-2 px-3 text-xs font-bold uppercase tracking-wide text-slate-500"><ShieldCheck size={16} aria-hidden="true"/>Admin workspace</p>
+        <nav className="space-y-1">
+          {[{id:"admin-overview",label:"Overview",icon:LayoutDashboard},{id:"admin-users",label:"User management",icon:Users},{id:"admin-feedback",label:"Feedback reports",icon:MessageSquareWarning}].map(({id,label,icon:Icon})=><a key={id} href={`#${id}`} className="flex items-center gap-3 rounded-xl px-3 py-3 font-semibold text-slate-800 hover:bg-slate-100 focus-visible:bg-slate-100"><Icon size={19} aria-hidden="true"/>{label}</a>)}
+        </nav>
+        <div className="mt-5 border-t border-slate-200 pt-4"><p className="px-3 text-xs text-slate-600">Administrator access</p></div>
+      </aside>
+      <div className="min-w-0 space-y-8">
+      <div id="admin-overview" className="bg-navy-900 text-white p-7 rounded-2xl">
         <p className="text-xs uppercase tracking-wider text-softCyan font-bold">Restricted Administration Section</p>
         <h1 className="text-3xl font-bold mt-1">EduEcho AI Platform Monitoring & Governance</h1>
       </div>
@@ -71,7 +79,7 @@ export const AdminPortal: React.FC = () => {
       )}
 
       {/* User Management */}
-      <section className="hc-card bg-white p-6 rounded-2xl border border-slate-200 space-y-4">
+      <section id="admin-users" className="hc-card bg-white p-6 rounded-2xl border border-slate-200 space-y-4">
         <h2 className="text-xl font-bold text-navy-900">User Management</h2>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
@@ -112,7 +120,7 @@ export const AdminPortal: React.FC = () => {
       </section>
 
       {/* Feedback & AI Error Management */}
-      <section className="hc-card bg-white p-6 rounded-2xl border border-slate-200 space-y-4">
+      <section id="admin-feedback" className="hc-card bg-white p-6 rounded-2xl border border-slate-200 space-y-4">
         <h2 className="text-xl font-bold text-navy-900">Feedback & AI Accuracy Reports</h2>
         {feedback.length === 0 ? (
           <p className="text-sm text-slate-600">No user reports submitted yet.</p>
@@ -139,6 +147,7 @@ export const AdminPortal: React.FC = () => {
           </div>
         )}
       </section>
+      </div>
     </div>
   );
 };
