@@ -52,8 +52,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       method: "POST",
       body: JSON.stringify(data),
     });
-    localStorage.setItem("eduecho_token", res.access_token);
-    setUser(res.user);
+    // Registration completes the account setup; the student signs in explicitly afterward.
+    localStorage.removeItem("eduecho_token");
+    setUser(null);
     return res.user;
   };
 

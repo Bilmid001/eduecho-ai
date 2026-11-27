@@ -1,12 +1,22 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy.orm import Session
 from ..database import get_db
 from ..models import User, LearningMaterial, Question, UserFeedback, UserPreference
-from ..schemas import QuestionRequest, FeedbackCreate, PreferenceUpdate, PreferenceOut, TextTranslationRequest
+from ..schemas import QuestionRequest, FeedbackCreate, PreferenceUpdate, PreferenceOut, TextTranslationRequest, SpeechSynthesisRequest
 from ..auth import get_current_user
-from ..ai_engine import answer_followup_question, translate_learning_text
+from ..ai_engine import answer_followup_question, translate_learning_text, generate_speech_audio
 
 router = APIRouter(tags=["Interaction, Audio & Settings"])
+
+@router.post("/api/audio/synthesize")
+async def synthesize_localized_speech(payload: SpeechSynthesisRequest, current_user: User = Depends(get_current_user)):
+    translated = await translate_learning_text(payload.text, payload.language)
+    if not translated:
+        raise HTTPException(status_code=503, detail="Could not translate this text for speech.")
+    audio = await generate_speech_audio(translated)
+    if not audio:
+        raise HTTPException(status_code=503, detail="The selected-language voice is temporarily unavailable.")
+    return Response(content=audio, media_type="audio/wav", headers={"Cache-Control": "private, no-store"})
 
 @router.post("/api/ai/translate-text")
 async def translate_text(payload: TextTranslationRequest, current_user: User = Depends(get_current_user)):

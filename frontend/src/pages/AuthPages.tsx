@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { apiFetch } from "../api";
 import { Loader2 } from "lucide-react";
@@ -7,8 +7,9 @@ import { Loader2 } from "lucide-react";
 export const LoginPage: React.FC = () => {
   const { login } = useAuth();
   const navigate = useNavigate();
-  const [email, setEmail] = useState("student@eduecho.ai");
-  const [password, setPassword] = useState("Student123!");
+  const [searchParams] = useSearchParams();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -18,7 +19,7 @@ export const LoginPage: React.FC = () => {
     setLoading(true);
     try {
       const user = await login(email, password);
-      navigate(user.role === "admin" ? "/admin" : "/dashboard");
+      navigate("/welcome");
     } catch (err: any) {
       setError(err.message || "Login failed.");
     } finally {
@@ -28,10 +29,13 @@ export const LoginPage: React.FC = () => {
 
   return (
     <div className="max-w-md mx-auto px-4 py-10 sm:py-14">
+      {loading && <div className="fixed inset-0 z-[100] flex flex-col items-center justify-center gap-5 bg-white/95 p-6 text-center" role="status" aria-live="assertive"><img src="/logo.jpeg" alt="EduEcho AI" className="h-20 w-20 rounded-2xl object-cover"/><Loader2 className="h-10 w-10 animate-spin text-brandPurple" aria-hidden="true"/><h2 className="text-2xl font-bold text-navy-900">EduEcho AI</h2><p className="font-semibold text-slate-700">Signing you in and preparing your learning space…</p></div>}
       <div className="mb-7 flex items-center gap-4"><img src="/logo.jpeg" alt="EduEcho AI logo" className="h-14 w-14 rounded-2xl object-cover"/><div><p className="text-sm font-bold uppercase tracking-wide text-brandPurple">Welcome back</p><h1 className="text-3xl font-bold text-navy-900">Sign in</h1></div></div>
       <p className="hc-muted text-sm text-slate-600 mb-6">
         Access your personal audio lessons, visual explanations, and saved library.
       </p>
+
+      {searchParams.get("registered") === "1" && <div role="status" className="mb-4 rounded-xl border border-emerald-300 bg-emerald-50 p-4 font-semibold text-emerald-900">Your account has been created. Enter your email and password to sign in.</div>}
 
       {error && (
         <div role="alert" className="mb-4 p-4 rounded-xl bg-red-50 border border-red-300 text-red-900 text-sm font-semibold">
@@ -132,7 +136,7 @@ export const RegisterPage: React.FC = () => {
         institution: form.institution,
         preferred_format: form.preferred_format,
       });
-      navigate("/dashboard");
+      navigate("/login?registered=1", { replace: true });
     } catch (err: any) {
       setError(err.message || "Registration failed.");
     } finally {
@@ -142,6 +146,7 @@ export const RegisterPage: React.FC = () => {
 
   return (
     <div className="max-w-lg mx-auto px-4 py-10 sm:py-12">
+      {loading && <div className="fixed inset-0 z-[100] flex flex-col items-center justify-center gap-5 bg-white/95 p-6 text-center" role="status" aria-live="assertive"><img src="/logo.jpeg" alt="EduEcho AI" className="h-20 w-20 rounded-2xl object-cover"/><Loader2 className="h-10 w-10 animate-spin text-brandPurple" aria-hidden="true"/><h2 className="text-2xl font-bold text-navy-900">EduEcho AI</h2><p className="font-semibold text-slate-700">Creating your account…</p></div>}
       <div className="mb-7 flex items-center gap-4"><img src="/logo.jpeg" alt="EduEcho AI logo" className="h-14 w-14 rounded-2xl object-cover"/><div><p className="text-sm font-bold uppercase tracking-wide text-brandPurple">Join EduEcho AI</p><h1 className="text-3xl font-bold text-navy-900">Create your account</h1></div></div>
       <p className="hc-muted text-sm text-slate-600 mb-6">
         Start turning classroom diagrams, equations, and lecture notes into spoken lessons.

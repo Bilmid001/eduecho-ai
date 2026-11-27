@@ -8,7 +8,7 @@ interface AudioPlayerProps {
 }
 
 export const AudioPlayerBar: React.FC<AudioPlayerProps> = ({ title, script }) => {
-  const { speak, prepareSpeech, pauseSpeech, resumeSpeech, stopSpeech, isSpeaking, isPaused, speechSpeed, updateSettings } = useAccessibility();
+  const { speak, prepareSpeech, pauseSpeech, resumeSpeech, stopSpeech, isSpeaking, isPaused, isPreparingSpeech, language, speechSpeed, updateSettings } = useAccessibility();
 
   useEffect(() => {
     prepareSpeech(script);
@@ -35,10 +35,11 @@ export const AudioPlayerBar: React.FC<AudioPlayerProps> = ({ title, script }) =>
             <button
               type="button"
               onClick={() => speak(script)}
-              className="hc-btn-primary flex items-center gap-2 px-4 py-2.5 rounded-xl bg-softCyan text-navy-900 font-bold text-sm hover:bg-cyan-300"
+              disabled={isPreparingSpeech}
+              className="hc-btn-primary flex items-center gap-2 px-4 py-2.5 rounded-xl bg-softCyan text-navy-900 font-bold text-sm hover:bg-cyan-300 disabled:cursor-wait disabled:opacity-60"
             >
-              <Play className="w-4 h-4" aria-hidden="true" />
-              Play Audio
+              {isPreparingSpeech ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-navy-900 border-r-transparent" aria-hidden="true" /> : <Play className="w-4 h-4" aria-hidden="true" />}
+              {isPreparingSpeech ? `Preparing ${language} voice…` : "Play Audio"}
             </button>
           )}
 
@@ -67,8 +68,9 @@ export const AudioPlayerBar: React.FC<AudioPlayerProps> = ({ title, script }) =>
           <button
             type="button"
             onClick={() => speak(script)}
+            disabled={isPreparingSpeech}
             aria-label="Replay audio from beginning"
-            className="flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-navy-800 border border-slate-600 hover:border-softCyan text-sm font-semibold"
+            className="flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-navy-800 border border-slate-600 hover:border-softCyan text-sm font-semibold disabled:cursor-wait disabled:opacity-60"
           >
             <RotateCcw className="w-4 h-4" aria-hidden="true" />
             Replay

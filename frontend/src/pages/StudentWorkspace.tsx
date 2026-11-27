@@ -46,7 +46,7 @@ const ExplanationText: React.FC<{ text: string }> = ({ text }) => {
 export const StudentWorkspace: React.FC = () => {
   const { user } = useAuth();
   const {
-    speak, announce, speechSpeed, textSize, highContrast, updateSettings, language, setLanguage
+    speak, prepareSpeech, announce, speechSpeed, textSize, highContrast, updateSettings, language, setLanguage
   } = useAccessibility();
 
   const [activeTab, setActiveTab] = useState<TabKey>("dashboard");
@@ -124,6 +124,11 @@ export const StudentWorkspace: React.FC = () => {
         .catch(() => setChatHistory([]));
     }
   }, [selectedMaterial?.id]);
+
+  useEffect(() => {
+    const latestAnswer = chatHistory[chatHistory.length - 1]?.ai_response;
+    if (latestAnswer) prepareSpeech(latestAnswer);
+  }, [chatHistory, language]);
 
   const handleFileSubmit = async (e: React.FormEvent, mode: "Diagram" | "Lecture Note") => {
     e.preventDefault();

@@ -30,6 +30,36 @@ async def translate_learning_text(text: str, language: str) -> str:
     )
     return (await call_gemini_multimodal(prompt)).strip()
 
+async def generate_speech_audio(text: str) -> bytes:
+    payload = {
+        "model": "gemini-3.8-flash-tts",
+        "input": [{"type": "user_input", "content": [{"type": "text", "text": text}]}],
+        "response_format": {"type": "audio"},
+        "generation_config": {"speech_config": [{"voice": "Kore"}]},
+    }
+    async with httpx.AsyncClient(timeout=90.0) as client:
+        for model in ("gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"):
+            payload["model"] = model
+            try:
+                response = await client.post(
+                    "https://generativelanguage.googleapis.com/v1beta/interactions",
+                    json=payload,
+                    headers={"x-goog-api-key": GEMINI_API_KEY},
+                )
+                if response.status_code != 200:
+                    logger.warning("Gemini TTS model %s returned HTTP %s.", model, response.status_code)
+                    continue
+                data = response.json()
+                audio = next(
+                    (part for step in data.get("steps", []) for part in step.get("content", []) if part.get("type") == "audio"),
+                    None,
+                )
+                if audio and audio.get("data"):
+                    return base64.b64decode(audio["data"])
+            except Exception as exc:
+                logger.warning("Gemini TTS model %s request failed (%s).", model, type(exc).__name__)
+    return b""
+
 def extract_text_from_document(file_path: str, file_type: str) -> str:
     ext = file_type.lower()
     try:
