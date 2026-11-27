@@ -1,0 +1,833 @@
+import React, { useState, useEffect } from "react";
+import {
+  LayoutDashboard, Image as ImageIcon, FileText, Calculator, MessageSquare,
+  Headphones, Library, Settings, User as UserIcon, HelpCircle, Upload,
+  Play, Trash2, Edit3, AlertTriangle, Mic, Send, CheckCircle2, Loader2
+} from "lucide-react";
+import { apiFetch } from "../api";
+import { useAuth } from "../context/AuthContext";
+import { useAccessibility } from "../context/AccessibilityContext";
+import { AudioPlayerBar } from "../components/AudioPlayerBar";
+
+type TabKey =
+  | "dashboard"
+  | "explain-image"
+  | "document-reader"
+  | "equation-explainer"
+  | "ask-eduecho"
+  | "audio-lessons"
+  | "library"
+  | "settings"
+  | "profile"
+  | "help";
+
+export const StudentWorkspace: React.FC = () => {
+  const { user } = useAuth();
+  const {
+    speak, announce, speechSpeed, textSize, highContrast, updateSettings
+  } = useAccessibility();
+
+  const [activeTab, setActiveTab] = useState<TabKey>("dashboard");
+  const [materials, setMaterials] = useState<any[]>([]);
+  const [selectedMaterial, setSelectedMaterial] = useState<any | null>(null);
+  const [loadingMaterials, setLoadingMaterials] = useState(true);
+
+  // Upload / Processing states
+  const [file, setFile] = useState<File | null>(null);
+  const [uploadTitle, setUploadTitle] = useState("");
+  const [userNote, setUserNote] = useState("");
+  const [processingStage, setProcessingStage] = useState<string>("");
+  const [uploadError, setUploadError] = useState<string>("");
+
+  // Equation state
+  const [equationInput, setEquationInput] = useState("2x + 4 = 10");
+  const [equationContext, setEquationContext] = useState("Linear algebra");
+  const [eqLoading, setEqLoading] = useState(false);
+
+  // Ask EduEcho state
+  const [questionInput, setQuestionInput] = useState("");
+  const [chatHistory, setChatHistory] = useState<any[]>([]);
+  const [asking, setAsking] = useState(false);
+  const [isListening, setIsListening] = useState(false);
+
+  // Feedback report state
+  const [reportOpen, setReportOpen] = useState(false);
+  const [reportType, setReportType] = useState("Incorrect diagram interpretation");
+  const [reportMsg, setReportMsg] = useState("");
+  const [reportDone, setReportDone] = useState(false);
+
+  const loadMaterials = async () => {
+    try {
+      const list = await apiFetch("/api/materials");
+      setMaterials(list);
+      if (list.length > 0 && !selectedMaterial) {
+        setSelectedMaterial(list[0]);
+      }
+    } catch {
+      // handled gracefully
+    } finally {
+      setLoadingMaterials(false);
+    }
+  };
+
+  useEffect(() => {
+    loadMaterials();
+  }, []);
+
+  useEffect(() => {
+    if (selectedMaterial) {
+      apiFetch(`/api/ai/questions?material_id=${selectedMaterial.id}`)
+        .then(setChatHistory)
+        .catch(() => setChatHistory([]));
+    }
+  }, [selectedMaterial?.id]);
+
+  const handleFileSubmit = async (e: React.FormEvent, mode: "Diagram" | "Lecture Note") => {
+    e.preventDefault();
+    if (!file) {
+      setUploadError("Please select a valid file first.");
+      return;
+    }
+    setUploadError("");
+    const stages = [
+      "1/5 Uploading material...",
+      "2/5 Reading educational content...",
+      "3/5 Analysing visual information...",
+      "4/5 Generating structured explanation...",
+      "5/5 Preparing audio lesson...",
+    ];
+    let step = 0;
+    setProcessingStage(stages[0]);
+    announce(stages[0]);
+
+    const timer = setInterval(() => {
+      step = Math.min(step + 1, stages.length - 1);
+      setProcessingStage(stages[step]);
+      announce(stages[step]);
+    }, 600);
+
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      formData.append("title", uploadTitle || file.name);
+      formData.append("category", mode);
+      formData.append("user_note", userNote);
+
+      const created = await apiFetch("/api/materials/upload", {
+        method: "POST",
+        body: formData,
+      });
+      clearInterval(timer);
+      setProcessingStage("");
+      setFile(null);
+      setUploadTitle("");
+      setUserNote("");
+      await loadMaterials();
+      setSelectedMaterial(created);
+      announce("AI explanation and audio lesson are ready.");
+    } catch (err: any) {
+      clearInterval(timer);
+      setProcessingStage("");
+      setUploadError(err.message || "Processing failed. Please retry.");
+      announce(`Error: ${err.message}`);
+    }
+  };
+
+  const handleEquationSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!equationInput.trim()) return;
+    setEqLoading(true);
+    announce("Analysing mathematical equation step by step.");
+    try {
+      const created = await apiFetch("/api/ai/explain-equation", {
+        method: "POST",
+        body: JSON.stringify({ equation: equationInput, context: equationContext }),
+      });
+      await loadMaterials();
+      setSelectedMaterial(created);
+      announce("Equation explanation ready.");
+    } catch (err: any) {
+      setUploadError(err.message);
+    } finally {
+      setEqLoading(false);
+    }
+  };
+
+  const handleAskQuestion = async (e?: React.FormEvent, presetQuestion?: string) => {
+    if (e) e.preventDefault();
+    const qText = (presetQuestion || questionInput).trim();
+    if (!qText) return;
+    setAsking(true);
+    announce("Asking EduEcho AI...");
+    try {
+      const reply = await apiFetch("/api/ai/ask-question", {
+        method: "POST",
+        body: JSON.stringify({
+          material_id: selectedMaterial?.id || null,
+          question: qText,
+        }),
+      });
+      setChatHistory((prev) => [...prev, reply]);
+      setQuestionInput("");
+      announce("Answer received.");
+    } catch (err: any) {
+      announce(err.message);
+    } finally {
+      setAsking(false);
+    }
+  };
+
+  const startVoiceQuestion = () => {
+    const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      announce("Voice input is not supported in this browser. Please type your question.");
+      return;
+    }
+    const recognition = new SpeechRecognition();
+    recognition.lang = "en-NG";
+    recognition.onstart = () => setIsListening(true);
+    recognition.onend = () => setIsListening(false);
+    recognition.onresult = (event: any) => {
+      const transcript = event.results[0][0].transcript;
+      setQuestionInput(transcript);
+      announce(`Captured question: ${transcript}`);
+    };
+    recognition.start();
+  };
+
+  const handleDeleteMaterial = async (id: number) => {
+    if (!window.confirm("Delete this saved lesson permanently?")) return;
+    await apiFetch(`/api/materials/${id}`, { method: "DELETE" });
+    const updated = materials.filter((m) => m.id !== id);
+    setMaterials(updated);
+    if (selectedMaterial?.id === id) {
+      setSelectedMaterial(updated[0] || null);
+    }
+    announce("Lesson deleted.");
+  };
+
+  const handleRenameMaterial = async (mat: any) => {
+    const newTitle = window.prompt("Enter new lesson title:", mat.title);
+    if (!newTitle || !newTitle.trim()) return;
+    const updated = await apiFetch(`/api/materials/${mat.id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ title: newTitle.trim() }),
+    });
+    setMaterials((prev) => prev.map((m) => (m.id === mat.id ? updated : m)));
+    if (selectedMaterial?.id === mat.id) setSelectedMaterial(updated);
+    announce("Lesson renamed.");
+  };
+
+  const handleSubmitReport = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await apiFetch("/api/feedback", {
+      method: "POST",
+      body: JSON.stringify({
+        material_id: selectedMaterial?.id || null,
+        feedback_type: reportType,
+        feedback_message: reportMsg,
+      }),
+    });
+    setReportDone(true);
+    setReportMsg("");
+    announce("Report submitted. Thank you for helping improve accuracy.");
+  };
+
+  const navItems: Array<{ key: TabKey; label: string; icon: any }> = [
+    { key: "dashboard", label: "Dashboard", icon: LayoutDashboard },
+    { key: "explain-image", label: "Explain My Image", icon: ImageIcon },
+    { key: "document-reader", label: "Document Reader", icon: FileText },
+    { key: "equation-explainer", label: "Equation Explainer", icon: Calculator },
+    { key: "ask-eduecho", label: "Ask EduEcho", icon: MessageSquare },
+    { key: "audio-lessons", label: "Audio Lessons", icon: Headphones },
+    { key: "library", label: "My Learning Library", icon: Library },
+    { key: "settings", label: "Accessibility Settings", icon: Settings },
+    { key: "profile", label: "Profile", icon: UserIcon },
+    { key: "help", label: "Help & Support", icon: HelpCircle },
+  ];
+
+  return (
+    <div className="max-w-7xl mx-auto px-4 py-8 grid grid-cols-1 lg:grid-cols-12 gap-8">
+      {/* Accessible Sidebar Navigation */}
+      <aside aria-label="Student Workspace Navigation" className="lg:col-span-3">
+        <nav className="hc-card bg-white rounded-2xl border border-slate-200 p-3 space-y-1 shadow-sm">
+          {navItems.map((item) => {
+            const active = activeTab === item.key;
+            return (
+              <button
+                key={item.key}
+                type="button"
+                aria-current={active ? "page" : undefined}
+                onClick={() => setActiveTab(item.key)}
+                className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-left text-sm font-bold transition ${
+                  active
+                    ? "bg-navy-900 text-white"
+                    : "text-slate-700 hover:bg-slate-100"
+                }`}
+              >
+                <item.icon className="w-5 h-5 shrink-0" aria-hidden="true" />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </nav>
+      </aside>
+
+      {/* Main Content Area */}
+      <div className="lg:col-span-9 space-y-8">
+        {/* Welcome Banner */}
+        <section className="hc-card bg-gradient-to-r from-navy-900 to-brandPurple text-white rounded-2xl p-6 sm:p-8 shadow-sm">
+          <p className="text-xs uppercase tracking-wider text-softCyan font-bold mb-1">
+            Student Learning Workspace • {user?.institution || "EduEcho AI"}
+          </p>
+          <h1 className="text-2xl sm:text-3xl font-bold">
+            Welcome to EduEcho AI, {user?.full_name?.split(" ")[0] || "Student"}. What would you like to learn today?
+          </h1>
+        </section>
+
+        {/* DASHBOARD OVERVIEW */}
+        {activeTab === "dashboard" && (
+          <div className="space-y-8">
+            <section aria-label="Quick Actions">
+              <h2 className="text-xl font-bold text-navy-900 mb-4">Quick Learning Actions</h2>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                {[
+                  { label: "Explain an Image", desc: "Upload a diagram or whiteboard photo", tab: "explain-image" as TabKey, icon: ImageIcon },
+                  { label: "Upload Lecture Notes", desc: "Read & summarise PDF or DOCX slides", tab: "document-reader" as TabKey, icon: FileText },
+                  { label: "Explain an Equation", desc: "Step-by-step math & symbol breakdown", tab: "equation-explainer" as TabKey, icon: Calculator },
+                  { label: "Ask EduEcho", desc: "Ask follow-up questions via text or voice", tab: "ask-eduecho" as TabKey, icon: MessageSquare },
+                  { label: "Listen to Audio Lessons", desc: "Hands-free spoken revision player", tab: "audio-lessons" as TabKey, icon: Headphones },
+                  { label: "Accessibility Settings", desc: "Adjust voice speed, contrast & font size", tab: "settings" as TabKey, icon: Settings },
+                ].map((act, idx) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() => setActiveTab(act.tab)}
+                    className="hc-card bg-white p-5 rounded-2xl border border-slate-200 hover:border-brandPurple text-left transition shadow-sm"
+                  >
+                    <act.icon className="w-7 h-7 text-brandPurple mb-3" aria-hidden="true" />
+                    <p className="font-bold text-navy-900">{act.label}</p>
+                    <p className="hc-muted text-xs text-slate-600 mt-1">{act.desc}</p>
+                  </button>
+                ))}
+              </div>
+            </section>
+
+            {/* Recent Learning Activities */}
+            <section aria-label="Recent Learning Activities">
+              <h2 className="text-xl font-bold text-navy-900 mb-4">Recent Learning Activities</h2>
+              {loadingMaterials ? (
+                <p>Loading your lessons...</p>
+              ) : materials.length === 0 ? (
+                <div className="hc-card bg-white p-6 rounded-2xl border border-slate-200">
+                  <p>No lessons yet. Start by uploading an image or equation!</p>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {materials.slice(0, 5).map((mat) => (
+                    <div
+                      key={mat.id}
+                      className="hc-card bg-white p-5 rounded-2xl border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                    >
+                      <div>
+                        <span className="text-xs font-bold uppercase text-brandPurple">{mat.material_category} • {mat.file_type}</span>
+                        <h3 className="font-bold text-navy-900 text-lg">{mat.title}</h3>
+                        <p className="hc-muted text-xs text-slate-500">
+                          Processed on {new Date(mat.created_at).toLocaleDateString()}
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedMaterial(mat);
+                            setActiveTab("explain-image");
+                          }}
+                          className="px-4 py-2 rounded-xl bg-navy-900 text-white text-sm font-bold"
+                        >
+                          Open Explanation
+                        </button>
+                        {mat.explanation && (
+                          <button
+                            type="button"
+                            onClick={() => speak(mat.explanation.audio_script)}
+                            className="hc-btn-primary inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-softCyan text-navy-900 text-sm font-bold"
+                          >
+                            <Play className="w-4 h-4" aria-hidden="true" />
+                            Play Audio
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          </div>
+        )}
+
+        {/* EXPLAIN MY IMAGE */}
+        {activeTab === "explain-image" && (
+          <section className="hc-card bg-white p-6 sm:p-8 rounded-2xl border border-slate-200 space-y-6">
+            <h2 className="text-2xl font-bold text-navy-900">Visual-to-Learning: Explain My Image</h2>
+            <p className="hc-muted text-sm text-slate-600">
+              Upload biology diagrams, physics schematics, charts, maps, or classroom whiteboard photos (PNG, JPG, JPEG up to 15 MB).
+            </p>
+
+            <form onSubmit={(e) => handleFileSubmit(e, "Diagram")} className="space-y-4">
+              <div>
+                <label htmlFor="img-upload" className="block font-bold text-sm mb-1.5">
+                  Select or Capture Educational Image
+                </label>
+                <input
+                  id="img-upload"
+                  type="file"
+                  accept="image/png,image/jpeg,image/jpg"
+                  capture="environment"
+                  onChange={(e) => setFile(e.target.files?.[0] || null)}
+                  className="block w-full text-sm file:mr-4 file:py-2.5 file:px-4 file:rounded-xl file:border-0 file:font-bold file:bg-navy-900 file:text-white"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label htmlFor="img-title" className="block font-bold text-sm mb-1">Lesson Title (Optional)</label>
+                  <input
+                    id="img-title"
+                    placeholder="e.g. Human Heart Diagram"
+                    value={uploadTitle}
+                    onChange={(e) => setUploadTitle(e.target.value)}
+                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="img-note" className="block font-bold text-sm mb-1">Subject / Topic Context (Optional)</label>
+                  <input
+                    id="img-note"
+                    placeholder="e.g. Biology - Circulatory System"
+                    value={userNote}
+                    onChange={(e) => setUserNote(e.target.value)}
+                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300"
+                  />
+                </div>
+              </div>
+
+              {uploadError && (
+                <div role="alert" className="p-3 rounded-xl bg-red-50 border border-red-300 text-red-900 text-sm font-semibold">
+                  {uploadError}
+                </div>
+              )}
+
+              {processingStage && (
+                <div role="status" className="p-4 rounded-xl bg-cyan-50 border border-cyan-300 text-navy-900 font-bold flex items-center gap-3">
+                  <Loader2 className="w-5 h-5 animate-spin text-brandPurple" aria-hidden="true" />
+                  <span>{processingStage}</span>
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={Boolean(processingStage)}
+                className="hc-btn-primary inline-flex items-center gap-2 px-6 py-3.5 rounded-xl bg-brandPurple text-white font-bold hover:bg-purple-800 disabled:opacity-50"
+              >
+                <Upload className="w-5 h-5" aria-hidden="true" />
+                Explain This Image
+              </button>
+            </form>
+          </section>
+        )}
+
+        {/* DOCUMENT READER */}
+        {activeTab === "document-reader" && (
+          <section className="hc-card bg-white p-6 sm:p-8 rounded-2xl border border-slate-200 space-y-6">
+            <h2 className="text-2xl font-bold text-navy-900">Smart Lecture Assistant & Document Reader</h2>
+            <p className="hc-muted text-sm text-slate-600">
+              Upload PDF, DOCX, or TXT lecture notes. EduEcho AI extracts the text, structures headings, summarises key concepts, and prepares an audio revision lesson.
+            </p>
+
+            <form onSubmit={(e) => handleFileSubmit(e, "Lecture Note")} className="space-y-4">
+              <div>
+                <label htmlFor="doc-upload" className="block font-bold text-sm mb-1.5">
+                  Upload Lecture Document (PDF, DOCX, TXT)
+                </label>
+                <input
+                  id="doc-upload"
+                  type="file"
+                  accept=".pdf,.docx,.txt,.md"
+                  onChange={(e) => setFile(e.target.files?.[0] || null)}
+                  className="block w-full text-sm file:mr-4 file:py-2.5 file:px-4 file:rounded-xl file:border-0 file:font-bold file:bg-navy-900 file:text-white"
+                />
+              </div>
+              <div>
+                <label htmlFor="doc-title" className="block font-bold text-sm mb-1">Course / Lecture Title</label>
+                <input
+                  id="doc-title"
+                  placeholder="e.g. PHY 101 - Introduction to Mechanics"
+                  value={uploadTitle}
+                  onChange={(e) => setUploadTitle(e.target.value)}
+                  className="w-full px-4 py-2.5 rounded-xl border border-slate-300"
+                />
+              </div>
+
+              {processingStage && (
+                <div role="status" className="p-4 rounded-xl bg-cyan-50 border border-cyan-300 text-navy-900 font-bold flex items-center gap-3">
+                  <Loader2 className="w-5 h-5 animate-spin text-brandPurple" aria-hidden="true" />
+                  <span>{processingStage}</span>
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={Boolean(processingStage)}
+                className="hc-btn-primary inline-flex items-center gap-2 px-6 py-3.5 rounded-xl bg-navy-900 text-white font-bold"
+              >
+                <FileText className="w-5 h-5" aria-hidden="true" />
+                Extract & Summarise Lecture
+              </button>
+            </form>
+          </section>
+        )}
+
+        {/* EQUATION EXPLAINER */}
+        {activeTab === "equation-explainer" && (
+          <section className="hc-card bg-white p-6 sm:p-8 rounded-2xl border border-slate-200 space-y-6">
+            <h2 className="text-2xl font-bold text-navy-900">Mathematical Equation Explainer</h2>
+            <p className="hc-muted text-sm text-slate-600">
+              Enter any algebraic or scientific equation. EduEcho AI converts mathematical notation into clear spoken words and walks through the solution step-by-step.
+            </p>
+
+            <form onSubmit={handleEquationSubmit} className="space-y-4">
+              <div>
+                <label htmlFor="eq-input" className="block font-bold text-sm mb-1">Mathematical Equation</label>
+                <input
+                  id="eq-input"
+                  required
+                  value={equationInput}
+                  onChange={(e) => setEquationInput(e.target.value)}
+                  placeholder="e.g. 2x + 4 = 10 or E = mc^2"
+                  className="w-full px-4 py-3 rounded-xl border border-slate-300 font-mono text-lg"
+                />
+              </div>
+              <div>
+                <label htmlFor="eq-ctx" className="block font-bold text-sm mb-1">Topic / Subject Context</label>
+                <input
+                  id="eq-ctx"
+                  value={equationContext}
+                  onChange={(e) => setEquationContext(e.target.value)}
+                  className="w-full px-4 py-2.5 rounded-xl border border-slate-300"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={eqLoading}
+                className="hc-btn-primary inline-flex items-center gap-2 px-6 py-3.5 rounded-xl bg-brandPurple text-white font-bold"
+              >
+                <Calculator className="w-5 h-5" aria-hidden="true" />
+                {eqLoading ? "Solving Step-by-Step..." : "Explain Equation Step-by-Step"}
+              </button>
+            </form>
+          </section>
+        )}
+
+        {/* ACTIVE LESSON RESULTS & EXPLANATION VIEW */}
+        {selectedMaterial && selectedMaterial.explanation && ["dashboard", "explain-image", "document-reader", "equation-explainer", "audio-lessons"].includes(activeTab) && (
+          <section aria-label="AI Explanation Results" className="space-y-6">
+            <AudioPlayerBar
+              title={selectedMaterial.title}
+              script={selectedMaterial.explanation.audio_script}
+            />
+
+            <article className="hc-card bg-white p-6 sm:p-8 rounded-2xl border border-slate-200 space-y-5 shadow-sm">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-4">
+                <div>
+                  <span className="text-xs font-bold uppercase text-brandPurple">
+                    {selectedMaterial.material_category} • {selectedMaterial.explanation.confidence_information}
+                  </span>
+                  <h2 className="text-2xl font-bold text-navy-900 mt-1">{selectedMaterial.title}</h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setReportOpen(!reportOpen)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-300 text-xs font-bold hover:bg-slate-100"
+                >
+                  <AlertTriangle className="w-4 h-4 text-amber-600" aria-hidden="true" />
+                  Report Inaccurate Explanation
+                </button>
+              </div>
+
+              {reportOpen && (
+                <form onSubmit={handleSubmitReport} className="p-4 rounded-xl bg-amber-50 border border-amber-300 space-y-3">
+                  <h3 className="font-bold text-sm text-navy-900">Report an Issue with This Explanation</h3>
+                  {reportDone ? (
+                    <p className="text-sm text-emerald-800 font-semibold">Thank you! Your report has been logged for review.</p>
+                  ) : (
+                    <>
+                      <select
+                        aria-label="Issue category"
+                        value={reportType}
+                        onChange={(e) => setReportType(e.target.value)}
+                        className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm"
+                      >
+                        <option>Incorrect text recognition</option>
+                        <option>Incorrect diagram interpretation</option>
+                        <option>Incorrect mathematical explanation</option>
+                        <option>Inaccessible audio</option>
+                        <option>Other problem</option>
+                      </select>
+                      <textarea
+                        required
+                        rows={2}
+                        placeholder="Describe what was unclear or inaccurate..."
+                        value={reportMsg}
+                        onChange={(e) => setReportMsg(e.target.value)}
+                        className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                      />
+                      <button type="submit" className="px-4 py-2 rounded-lg bg-navy-900 text-white text-xs font-bold">
+                        Submit Report
+                      </button>
+                    </>
+                  )}
+                </form>
+              )}
+
+              <div className="space-y-3 leading-relaxed whitespace-pre-line text-slate-800 hc-muted">
+                {selectedMaterial.explanation.generated_explanation}
+              </div>
+            </article>
+          </section>
+        )}
+
+        {/* ASK EDUECHO INTERACTIVE Q&A */}
+        {(activeTab === "ask-eduecho" || selectedMaterial) && (
+          <section aria-label="Ask EduEcho Follow-up Questions" className="hc-card bg-white p-6 sm:p-8 rounded-2xl border border-slate-200 space-y-5">
+            <h2 className="text-xl font-bold text-navy-900">
+              Ask EduEcho {selectedMaterial ? `about "${selectedMaterial.title}"` : ""}
+            </h2>
+
+            <div className="flex flex-wrap gap-2">
+              {[
+                "Explain this in simpler English",
+                "Give me another example",
+                "Summarise this topic",
+                "What do the symbols mean?",
+              ].map((prompt, i) => (
+                <button
+                  key={i}
+                  type="button"
+                  onClick={() => handleAskQuestion(undefined, prompt)}
+                  className="px-3.5 py-2 rounded-full bg-slate-100 hover:bg-slate-200 text-navy-900 text-xs font-bold"
+                >
+                  {prompt}
+                </button>
+              ))}
+            </div>
+
+            {chatHistory.length > 0 && (
+              <div className="space-y-4 max-h-96 overflow-y-auto p-4 rounded-xl bg-slate-50 border border-slate-200">
+                {chatHistory.map((item) => (
+                  <div key={item.id} className="space-y-2 border-b border-slate-200 pb-3 last:border-b-0">
+                    <p className="font-bold text-sm text-brandPurple">You: {item.question}</p>
+                    <p className="text-sm text-slate-800 leading-relaxed">{item.ai_response}</p>
+                    <button
+                      type="button"
+                      onClick={() => speak(item.ai_response)}
+                      className="inline-flex items-center gap-1 text-xs font-bold text-navy-900 underline"
+                    >
+                      <Play className="w-3.5 h-3.5" aria-hidden="true" /> Listen to Answer
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <form onSubmit={(e) => handleAskQuestion(e)} className="flex flex-col sm:flex-row gap-3">
+              <label htmlFor="followup-input" className="sr-only">Ask a follow-up question</label>
+              <input
+                id="followup-input"
+                value={questionInput}
+                onChange={(e) => setQuestionInput(e.target.value)}
+                placeholder="Type or speak your question..."
+                className="flex-1 px-4 py-3 rounded-xl border border-slate-300"
+              />
+              <button
+                type="button"
+                onClick={startVoiceQuestion}
+                aria-label="Ask question using microphone"
+                className={`px-4 py-3 rounded-xl border font-bold inline-flex items-center justify-center gap-2 ${
+                  isListening ? "bg-red-600 text-white" : "border-slate-300 hover:bg-slate-100"
+                }`}
+              >
+                <Mic className="w-5 h-5" aria-hidden="true" />
+                {isListening ? "Listening..." : "Voice"}
+              </button>
+              <button
+                type="submit"
+                disabled={asking}
+                className="hc-btn-primary px-6 py-3 rounded-xl bg-navy-900 text-white font-bold inline-flex items-center justify-center gap-2"
+              >
+                <Send className="w-4 h-4" aria-hidden="true" />
+                {asking ? "Thinking..." : "Ask"}
+              </button>
+            </form>
+          </section>
+        )}
+
+        {/* MY LEARNING LIBRARY */}
+        {activeTab === "library" && (
+          <section className="hc-card bg-white p-6 sm:p-8 rounded-2xl border border-slate-200 space-y-6">
+            <div>
+              <h2 className="text-2xl font-bold text-navy-900">My Learning Library</h2>
+              <p className="hc-muted text-xs text-slate-500 mt-1">
+                Data Retention Policy: Saved explanations and audio lessons remain stored in your private library until you choose to delete them.
+              </p>
+            </div>
+
+            <div className="space-y-4">
+              {materials.map((mat) => (
+                <div key={mat.id} className="p-5 rounded-2xl border border-slate-200 flex flex-col sm:flex-row justify-between gap-4">
+                  <div>
+                    <span className="text-xs font-bold uppercase text-brandPurple">{mat.material_category}</span>
+                    <h3 className="text-lg font-bold text-navy-900">{mat.title}</h3>
+                    <p className="text-xs text-slate-500">Saved on {new Date(mat.created_at).toLocaleDateString()}</p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedMaterial(mat);
+                        setActiveTab("explain-image");
+                      }}
+                      className="px-3.5 py-2 rounded-xl bg-navy-900 text-white text-xs font-bold"
+                    >
+                      Open Lesson
+                    </button>
+                    {mat.explanation && (
+                      <button
+                        type="button"
+                        onClick={() => speak(mat.explanation.audio_script)}
+                        className="px-3.5 py-2 rounded-xl bg-softCyan text-navy-900 text-xs font-bold"
+                      >
+                        Replay Audio
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => handleRenameMaterial(mat)}
+                      aria-label={`Rename ${mat.title}`}
+                      className="p-2 rounded-xl border border-slate-300 hover:bg-slate-100"
+                    >
+                      <Edit3 className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteMaterial(mat.id)}
+                      aria-label={`Delete ${mat.title}`}
+                      className="p-2 rounded-xl border border-red-200 text-red-700 hover:bg-red-50"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* ACCESSIBILITY SETTINGS */}
+        {activeTab === "settings" && (
+          <section className="hc-card bg-white p-6 sm:p-8 rounded-2xl border border-slate-200 space-y-6">
+            <h2 className="text-2xl font-bold text-navy-900">Accessibility Preferences</h2>
+
+            <div className="space-y-5 max-w-xl">
+              <div className="flex items-center justify-between p-4 rounded-xl border border-slate-200">
+                <div>
+                  <p className="font-bold text-navy-900">High-Contrast Display Mode</p>
+                  <p className="text-xs text-slate-600 hc-muted">Pure black background with high-contrast white and yellow accents</p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={highContrast}
+                  onClick={() => updateSettings({ highContrast: !highContrast })}
+                  className={`px-4 py-2 rounded-xl font-bold text-sm ${
+                    highContrast ? "bg-amber-400 text-black" : "bg-navy-900 text-white"
+                  }`}
+                >
+                  {highContrast ? "Enabled" : "Disabled"}
+                </button>
+              </div>
+
+              <div>
+                <label htmlFor="pref-text-size" className="block font-bold text-sm mb-2">Text Size Scaling</label>
+                <select
+                  id="pref-text-size"
+                  value={textSize}
+                  onChange={(e) => updateSettings({ textSize: e.target.value as any })}
+                  className="w-full px-4 py-3 rounded-xl border border-slate-300 bg-white"
+                >
+                  <option value="small">Small (15px)</option>
+                  <option value="medium">Medium (17px — Default)</option>
+                  <option value="large">Large (20px)</option>
+                  <option value="xlarge">Extra Large (23px)</option>
+                </select>
+              </div>
+
+              <div>
+                <label htmlFor="pref-speed" className="block font-bold text-sm mb-2">
+                  Default Speech Speed: {speechSpeed}x
+                </label>
+                <input
+                  id="pref-speed"
+                  type="range"
+                  min={0.75}
+                  max={1.75}
+                  step={0.25}
+                  value={speechSpeed}
+                  onChange={(e) => updateSettings({ speechSpeed: parseFloat(e.target.value) })}
+                  className="w-full"
+                />
+              </div>
+            </div>
+          </section>
+        )}
+
+        {/* PROFILE */}
+        {activeTab === "profile" && (
+          <section className="hc-card bg-white p-6 sm:p-8 rounded-2xl border border-slate-200 space-y-4">
+            <h2 className="text-2xl font-bold text-navy-900">Student Profile</h2>
+            <dl className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
+              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200">
+                <dt className="font-bold text-slate-500">Full Name</dt>
+                <dd className="text-base font-bold text-navy-900 mt-1">{user?.full_name}</dd>
+              </div>
+              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200">
+                <dt className="font-bold text-slate-500">Email Address</dt>
+                <dd className="text-base font-bold text-navy-900 mt-1">{user?.email}</dd>
+              </div>
+              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200">
+                <dt className="font-bold text-slate-500">Educational Level</dt>
+                <dd className="text-base font-bold text-navy-900 mt-1">{user?.education_level || "Undergraduate"}</dd>
+              </div>
+              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200">
+                <dt className="font-bold text-slate-500">Institution</dt>
+                <dd className="text-base font-bold text-navy-900 mt-1">{user?.institution || "Not specified"}</dd>
+              </div>
+            </dl>
+          </section>
+        )}
+
+        {/* HELP & SUPPORT */}
+        {activeTab === "help" && (
+          <section className="hc-card bg-white p-6 sm:p-8 rounded-2xl border border-slate-200 space-y-4">
+            <h2 className="text-2xl font-bold text-navy-900">Help & Screen Reader Shortcuts</h2>
+            <ul className="list-disc pl-6 space-y-2 text-sm text-slate-700 hc-muted">
+              <li>Use <strong>Tab</strong> and <strong>Shift + Tab</strong> to navigate smoothly across all buttons and form inputs.</li>
+              <li>Use the <strong>Skip to main content</strong> link at the very top of any page to bypass header menus.</li>
+              <li>For best image capture results, hold your camera steady in good lighting so diagram labels remain sharp.</li>
+            </ul>
+          </section>
+        )}
+      </div>
+    </div>
+  );
+};

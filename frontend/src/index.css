@@ -1,0 +1,46 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --base-font-size: 16px;
+}
+
+html {
+  font-size: var(--base-font-size);
+  scroll-behavior: smooth;
+}
+
+/* Visible keyboard focus ring for WCAG 2.2 AA compliance */
+*:focus-visible {
+  outline: 3px solid #06B6D4 !important;
+  outline-offset: 2px !important;
+}
+
+/* High-contrast accessibility mode */
+body.high-contrast {
+  background-color: #000000 !important;
+  color: #FFFFFF !important;
+}
+
+body.high-contrast .hc-card,
+body.high-contrast header,
+body.high-contrast footer,
+body.high-contrast aside,
+body.high-contrast input,
+body.high-contrast select,
+body.high-contrast textarea {
+  background-color: #0A0A0A !important;
+  color: #FFFFFF !important;
+  border-color: #FACC15 !important;
+}
+
+body.high-contrast .hc-muted {
+  color: #E5E7EB !important;
+}
+
+body.high-contrast .hc-btn-primary {
+  background-color: #FACC15 !important;
+  color: #000000 !important;
+  font-weight: 700 !important;
+}
