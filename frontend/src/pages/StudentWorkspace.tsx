@@ -900,31 +900,51 @@ export const StudentWorkspace: React.FC = () => {
 
         {/* PROFILE */}
         {activeTab === "profile" && (
-          <section className="hc-card bg-white p-6 sm:p-8 rounded-2xl border border-slate-200 space-y-6">
-            <div><p className="text-sm font-bold uppercase tracking-wide text-brandPurple">Your account</p><h2 className="text-2xl font-bold text-navy-900">Student Profile & Settings</h2><p className="mt-1 text-slate-600">Manage your learning preferences and accessibility.</p></div>
-            <div className="flex items-center gap-4 rounded-2xl bg-navy-900 p-5 text-white"><div className="flex h-14 w-14 items-center justify-center rounded-full bg-softCyan text-xl font-bold text-navy-900" aria-hidden="true">{user?.full_name?.slice(0,1).toUpperCase()}</div><div><p className="text-lg font-bold">{user?.full_name}</p><p className="text-sm text-slate-200">{user?.email}</p></div></div>
-            <dl className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
-              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200">
-                <dt className="font-bold text-slate-500">Full Name</dt>
-                <dd className="text-base font-bold text-navy-900 mt-1">{user?.full_name}</dd>
-              </div>
-              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200">
-                <dt className="font-bold text-slate-500">Email Address</dt>
-                <dd className="text-base font-bold text-navy-900 mt-1">{user?.email}</dd>
-              </div>
-              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200">
-                <dt className="font-bold text-slate-500">Educational Level</dt>
-                <dd className="text-base font-bold text-navy-900 mt-1">{user?.education_level || "Undergraduate"}</dd>
-              </div>
-              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200">
-                <dt className="font-bold text-slate-500">Institution</dt>
-                <dd className="text-base font-bold text-navy-900 mt-1">{user?.institution || "Not specified"}</dd>
-              </div>
-            </dl>
-            <div className="grid gap-5 rounded-2xl border border-slate-200 p-5 sm:grid-cols-2">
-              <div><label htmlFor="profile-language" className="mb-2 block font-bold text-navy-900">App language</label><select id="profile-language" value={language} onChange={(e) => { setLanguage(e.target.value); announce(`Language set to ${e.target.selectedOptions[0].text}`); }} className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3"><option value="pidgin">Nigerian Pidgin English</option><option value="hausa">Hausa</option><option value="yoruba">Yoruba</option><option value="igbo">Igbo</option></select><p className="mt-2 text-xs text-slate-600">Language choice is saved on this device.</p></div>
-              <div><p className="mb-2 font-bold text-navy-900">Quick accessibility</p><button type="button" onClick={() => updateSettings({ highContrast: !highContrast })} aria-pressed={highContrast} className="mr-2 rounded-xl border border-slate-300 px-4 py-3 font-semibold">{highContrast ? "High contrast on" : "Turn on high contrast"}</button><button type="button" onClick={() => updateSettings({ textSize: textSize === "xlarge" ? "medium" : "xlarge" })} className="rounded-xl border border-slate-300 px-4 py-3 font-semibold">{textSize === "xlarge" ? "Use regular text" : "Use extra large text"}</button></div>
+          <section className="space-y-6">
+            <div className="hc-card rounded-2xl border border-slate-200 bg-white p-6 sm:p-8">
+              <p className="text-sm font-bold uppercase tracking-wide text-brandPurple">Your account</p>
+              <h2 className="mt-1 text-2xl font-bold text-navy-900">Profile & Settings</h2>
+              <p className="mt-1 text-slate-600">Edit your personal details, learning preferences, and accessibility settings.</p>
             </div>
+
+            <form onSubmit={saveProfile} className="hc-card space-y-6 rounded-2xl border border-slate-200 bg-white p-6 sm:p-8">
+              {profileMessage && <p role="status" className="rounded-xl border border-emerald-300 bg-emerald-50 p-4 font-semibold text-emerald-900">{profileMessage}</p>}
+              <div className="flex items-center gap-4 rounded-2xl bg-navy-900 p-5 text-white"><div className="flex h-14 w-14 items-center justify-center rounded-full bg-softCyan text-xl font-bold text-navy-900" aria-hidden="true">{profileForm.full_name.slice(0, 1).toUpperCase()}</div><div><p className="text-lg font-bold">{profileForm.full_name || "Your name"}</p><p className="text-sm text-slate-200">{profileForm.email}</p></div></div>
+
+              <fieldset className="space-y-4">
+                <legend className="mb-2 text-lg font-bold text-navy-900">Personal details</legend>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div><label htmlFor="profile-name" className="mb-1 block font-bold">Full name</label><input id="profile-name" required minLength={2} maxLength={150} value={profileForm.full_name} onChange={(e) => setProfileForm({ ...profileForm, full_name: e.target.value })} className="w-full rounded-xl border border-slate-300 px-4 py-3" /></div>
+                  <div><label htmlFor="profile-email" className="mb-1 block font-bold">Email address</label><input id="profile-email" type="email" required value={profileForm.email} onChange={(e) => setProfileForm({ ...profileForm, email: e.target.value })} className="w-full rounded-xl border border-slate-300 px-4 py-3" /></div>
+                  <div><label htmlFor="profile-level" className="mb-1 block font-bold">Educational level</label><select id="profile-level" value={profileForm.education_level} onChange={(e) => setProfileForm({ ...profileForm, education_level: e.target.value })} className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3"><option>Secondary School (JSS/SSS)</option><option>Undergraduate</option><option>Postgraduate</option><option>Vocational / Continuing Ed</option></select></div>
+                  <div><label htmlFor="profile-institution" className="mb-1 block font-bold">Institution</label><input id="profile-institution" maxLength={200} value={profileForm.institution} onChange={(e) => setProfileForm({ ...profileForm, institution: e.target.value })} className="w-full rounded-xl border border-slate-300 px-4 py-3" /></div>
+                  <div><label htmlFor="profile-format" className="mb-1 block font-bold">Preferred learning format</label><select id="profile-format" value={profileForm.preferred_format} onChange={(e) => setProfileForm({ ...profileForm, preferred_format: e.target.value })} className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3"><option>Audio + Structured Text</option><option>Audio-First (Screen Reader Optimized)</option><option>Large High-Contrast Text + Audio</option></select></div>
+                  <div><label htmlFor="profile-language" className="mb-1 block font-bold">App and voice language</label><select id="profile-language" value={language} onChange={(e) => { setLanguage(e.target.value); announce(`Language set to ${e.target.selectedOptions[0].text}`); }} className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3"><option value="pidgin">Nigerian Pidgin English</option><option value="hausa">Hausa</option><option value="yoruba">Yoruba</option><option value="igbo">Igbo</option></select></div>
+                </div>
+              </fieldset>
+
+              <fieldset className="space-y-4 border-t border-slate-200 pt-5">
+                <legend className="mb-2 text-lg font-bold text-navy-900">Change password (optional)</legend>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div><label htmlFor="profile-current-password" className="mb-1 block font-bold">Current password</label><input id="profile-current-password" type="password" autoComplete="current-password" required={Boolean(profileForm.new_password)} value={profileForm.current_password} onChange={(e) => setProfileForm({ ...profileForm, current_password: e.target.value })} className="w-full rounded-xl border border-slate-300 px-4 py-3" /></div>
+                  <div><label htmlFor="profile-new-password" className="mb-1 block font-bold">New password</label><input id="profile-new-password" type="password" autoComplete="new-password" minLength={6} value={profileForm.new_password} onChange={(e) => setProfileForm({ ...profileForm, new_password: e.target.value })} className="w-full rounded-xl border border-slate-300 px-4 py-3" /><p className="mt-1 text-xs text-slate-600">Use at least 6 characters. Leave blank to keep your current password.</p></div>
+                </div>
+              </fieldset>
+
+              <div className="flex flex-wrap items-center gap-3 border-t border-slate-200 pt-5">
+                <button type="submit" disabled={profileSaving} className="rounded-xl bg-navy-900 px-6 py-3 font-bold text-white disabled:opacity-60">{profileSaving ? "Saving profile…" : "Save profile changes"}</button>
+                <button type="button" onClick={() => { if (user) setProfileForm({ full_name: user.full_name || "", email: user.email || "", education_level: user.education_level || "Undergraduate", institution: user.institution || "", preferred_format: user.preferred_format || "Audio + Structured Text", current_password: "", new_password: "" }); setProfileMessage(""); }} className="rounded-xl border border-slate-300 px-5 py-3 font-semibold">Discard unsaved changes</button>
+              </div>
+            </form>
+
+            <section className="hc-card space-y-5 rounded-2xl border border-slate-200 bg-white p-6 sm:p-8" aria-labelledby="profile-accessibility-heading">
+              <h3 id="profile-accessibility-heading" className="text-xl font-bold text-navy-900">Accessibility settings</h3>
+              <div className="grid gap-5 sm:grid-cols-2">
+                <div><label htmlFor="profile-text-size" className="mb-1 block font-bold">Text size</label><select id="profile-text-size" value={textSize} onChange={(e) => updateSettings({ textSize: e.target.value as any })} className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3"><option value="small">Small</option><option value="medium">Medium</option><option value="large">Large</option><option value="xlarge">Extra large</option></select></div>
+                <div><label htmlFor="profile-speech-speed" className="mb-1 block font-bold">Speech speed: {speechSpeed}x</label><input id="profile-speech-speed" type="range" min={0.75} max={1.75} step={0.25} value={speechSpeed} onChange={(e) => updateSettings({ speechSpeed: Number(e.target.value) })} className="w-full py-3" /></div>
+                <div className="sm:col-span-2"><button type="button" role="switch" aria-checked={highContrast} onClick={() => updateSettings({ highContrast: !highContrast })} className={`rounded-xl px-5 py-3 font-bold ${highContrast ? "bg-amber-300 text-black" : "bg-navy-900 text-white"}`}>{highContrast ? "High contrast is on" : "Turn on high contrast"}</button></div>
+              </div>
+            </section>
           </section>
         )}
 
