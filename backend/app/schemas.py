@@ -14,6 +14,15 @@ class UserLogin(BaseModel):
     email: EmailStr
     password: str
 
+class UserProfileUpdate(BaseModel):
+    full_name: Optional[str] = Field(None, min_length=2, max_length=150)
+    email: Optional[EmailStr] = None
+    education_level: Optional[str] = Field(None, max_length=100)
+    institution: Optional[str] = Field(None, max_length=200)
+    preferred_format: Optional[str] = Field(None, max_length=100)
+    current_password: Optional[str] = None
+    new_password: Optional[str] = Field(None, min_length=6)
+
 class ForgotPasswordRequest(BaseModel):
     email: EmailStr
 

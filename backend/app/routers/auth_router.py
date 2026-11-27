@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 from ..database import get_db
 from ..models import User, UserPreference
-from ..schemas import UserRegister, UserLogin, ForgotPasswordRequest, TokenResponse, UserOut
+from ..schemas import UserRegister, UserLogin, UserProfileUpdate, ForgotPasswordRequest, TokenResponse, UserOut
 from ..auth import get_password_hash, verify_password, create_access_token, get_current_user
 
 router = APIRouter(prefix="/api/auth", tags=["Authentication"])
@@ -57,4 +57,30 @@ def forgot_password(payload: ForgotPasswordRequest, db: Session = Depends(get_db
 
 @router.get("/me", response_model=UserOut)
 def get_me(current_user: User = Depends(get_current_user)):
+    return current_user
+
+@router.put("/profile", response_model=UserOut)
+def update_profile(payload: UserProfileUpdate, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    changes = payload.model_dump(exclude_unset=True, exclude={"current_password", "new_password"})
+    if "email" in changes:
+        normalized_email = changes["email"].lower().strip()
+        existing = db.query(User).filter(User.email == normalized_email, User.id != current_user.id).first()
+        if existing:
+            raise HTTPException(status_code=400, detail="An account with this email already exists.")
+        changes["email"] = normalized_email
+
+    if payload.new_password:
+        if not payload.current_password or not verify_password(payload.current_password, current_user.password_hash):
+            raise HTTPException(status_code=400, detail="Enter your current password to set a new password.")
+        current_user.password_hash = get_password_hash(payload.new_password)
+
+    if "full_name" in changes:
+        changes["full_name"] = changes["full_name"].strip()
+    if "institution" in changes and changes["institution"] is not None:
+        changes["institution"] = changes["institution"].strip()
+    for field, value in changes.items():
+        setattr(current_user, field, value)
+
+    db.commit()
+    db.refresh(current_user)
     return current_user

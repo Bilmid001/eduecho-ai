@@ -44,7 +44,7 @@ const ExplanationText: React.FC<{ text: string }> = ({ text }) => {
 };
 
 export const StudentWorkspace: React.FC = () => {
-  const { user } = useAuth();
+  const { user, updateUser } = useAuth();
   const {
     speak, prepareSpeech, announce, speechSpeed, textSize, highContrast, updateSettings, language, setLanguage
   } = useAccessibility();
@@ -78,6 +78,9 @@ export const StudentWorkspace: React.FC = () => {
   const [reportType, setReportType] = useState("Incorrect diagram interpretation");
   const [reportMsg, setReportMsg] = useState("");
   const [reportDone, setReportDone] = useState(false);
+  const [profileForm, setProfileForm] = useState({ full_name: "", email: "", education_level: "", institution: "", preferred_format: "", current_password: "", new_password: "" });
+  const [profileSaving, setProfileSaving] = useState(false);
+  const [profileMessage, setProfileMessage] = useState("");
 
   const loadMaterials = async () => {
     try {
@@ -116,6 +119,38 @@ export const StudentWorkspace: React.FC = () => {
   useEffect(() => {
     loadMaterials();
   }, []);
+
+  useEffect(() => {
+    if (user) setProfileForm({ full_name: user.full_name || "", email: user.email || "", education_level: user.education_level || "Undergraduate", institution: user.institution || "", preferred_format: user.preferred_format || "Audio + Structured Text", current_password: "", new_password: "" });
+  }, [user]);
+
+  const saveProfile = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setProfileSaving(true);
+    setProfileMessage("");
+    try {
+      const payload: Record<string, string> = {
+        full_name: profileForm.full_name,
+        email: profileForm.email,
+        education_level: profileForm.education_level,
+        institution: profileForm.institution,
+        preferred_format: profileForm.preferred_format,
+      };
+      if (profileForm.new_password) {
+        payload.current_password = profileForm.current_password;
+        payload.new_password = profileForm.new_password;
+      }
+      const updated = await apiFetch("/api/auth/profile", { method: "PUT", body: JSON.stringify(payload) });
+      updateUser(updated);
+      setProfileForm((form) => ({ ...form, current_password: "", new_password: "" }));
+      setProfileMessage("Your profile changes have been saved.");
+      announce("Your profile has been updated.");
+    } catch (error: any) {
+      setProfileMessage(error.message || "Your profile could not be saved.");
+    } finally {
+      setProfileSaving(false);
+    }
+  };
 
   useEffect(() => {
     if (selectedMaterial) {
@@ -316,7 +351,7 @@ export const StudentWorkspace: React.FC = () => {
   return (
     <div className="max-w-7xl mx-auto px-4 py-8 grid grid-cols-1 lg:grid-cols-12 gap-8">
       {/* Accessible Sidebar Navigation */}
-      <aside aria-label="Student Workspace Navigation" className="lg:col-span-3">
+      <aside aria-label="Student Workspace Navigation" className="self-start lg:sticky lg:top-24 lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto lg:col-span-3">
         <nav className="hc-card bg-white rounded-2xl border border-slate-200 p-3 space-y-1 shadow-sm">
           {navItems.map((item) => {
             const active = activeTab === item.key;
